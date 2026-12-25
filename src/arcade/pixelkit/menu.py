@@ -238,10 +238,14 @@ class MenuApp:
         config.save(self.cfg)
 
     # --- layout (altura de fila dinámica, para que entren todas) ----------
+    def _filas(self):
+        """una por juego y una más: récords, créditos y sistema van juntos."""
+        return len(self.model.games) + 1
+
     def _detail_h(self):
         """el panel cede espacio si hay tantos juegos que las filas no entran.
         con más de ~14 filas se queda en cero: ahí ya haría falta paginar."""
-        libre = H - FOOT_H - 1 - ROW_Y0 - self.model.rows * ROW_MIN
+        libre = H - FOOT_H - 1 - ROW_Y0 - self._filas() * ROW_MIN
         return max(0, min(DETAIL_H, libre))
 
     def _list_bottom(self):
@@ -251,7 +255,7 @@ class MenuApp:
 
     def _rh(self):
         avail = self._list_bottom() - ROW_Y0
-        return max(ROW_MIN, min(ROW_H, avail // max(1, self.model.rows)))
+        return max(ROW_MIN, min(ROW_H, avail // self._filas()))
 
     def _row_y(self, i):
         return ROW_Y0 + i * self._rh()
@@ -267,7 +271,10 @@ class MenuApp:
         if my < ROW_Y0:
             return None
         row = (my - ROW_Y0) // self._rh()
-        return row if 0 <= row < self.model.rows else None
+        n = len(self.model.games)
+        if row == n:                       # la fila de tres: manda la x
+            return n + max(0, min(2, (pyxel.mouse_x - MARGIN) * 3 // (W - 2 * MARGIN)))
+        return row if 0 <= row < n else None
 
     def update(self):
         m = self.model
@@ -392,9 +399,9 @@ class MenuApp:
         m = self.model
         for i, g in enumerate(m.games):
             self._draw_card(i, g)
-        self._draw_special_row(m.records_row, "R É C O R D S", PINK)
-        self._draw_special_row(m.credits_row, "C R É D I T O S", AMBER)
-        self._draw_special_row(m.config_row, "S I S T E M A", SKY)
+        self._draw_special_row(m.records_row, "RÉCORDS", PINK)
+        self._draw_special_row(m.credits_row, "CRÉDITOS", AMBER)
+        self._draw_special_row(m.config_row, "SISTEMA", SKY)
         self._draw_detail()
         self._draw_footer(_t("%d juegos en el cabinet" % len(m.games),
                              "flechas mover · enter elige"
@@ -402,9 +409,13 @@ class MenuApp:
 
     def _row_box(self, i):
         """la caja de una fila: (x, y, ancho, alto, seleccionada)."""
-        y, rh = self._row_y(i), self._rh()
+        n = len(self.model.games)
+        y, rh = self._row_y(min(i, n)), self._rh()
         bh = rh - 3
         sel = self.model.cursor == i and self.model.view == "list"
+        if i >= n:
+            w = (W - 2 * MARGIN - 8) // 3
+            return MARGIN + (i - n) * (w + 4), y, w, bh, sel
         return MARGIN, y, W - 2 * MARGIN, bh, sel
 
     def _cursor_tri(self, x, y, bh, color):
@@ -446,7 +457,7 @@ class MenuApp:
         pyxel.rectb(x, y, w, bh, color if sel else LINE)
         if sel:
             self._cursor_tri(x, y, bh, color)
-        ctext(W / 2, self._text_y(y, bh), label, color if sel else DIM)
+        ctext(x + w / 2 + (4 if sel else 0), self._text_y(y, bh), label, color if sel else TXT)
 
     # --- el panel de abajo: describe lo que apunta el cursor --------------
     def _detail_lines(self):
@@ -492,10 +503,12 @@ class MenuApp:
     def _draw_credits(self):
         self._draw_header()
         y = HEAD_H + 12
-        for s, col in credits_lines(self.model.games):
+        lineas = credits_lines(self.model.games)
+        paso = min(11, (H - 18 - y) / len(lineas))
+        for s, col in lineas:
             if s:
-                ctext(W / 2, y, s, col)
-            y += 11
+                ctext(W / 2, int(y), s, col)
+            y += paso
         self._draw_footer(_t("toca o volver para salir", "esc / clic para volver"))
 
     def _draw_config(self):
@@ -542,7 +555,7 @@ class MenuApp:
                     s = "%s %d" % (e["ini"], e["score"])
                     text(ex, ey, s, AMBER if j == 0 else TXT)
                     ex += len(s) * 4 + 8
-                y += 24 if PORTRAIT else 16
+                y += min(24 if PORTRAIT else 16, (H - 20 - HEAD_H - 28) // len(rows))
         self._draw_footer(_t("toca o volver para salir", "esc / clic para volver"))
 
 

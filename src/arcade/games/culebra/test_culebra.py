@@ -596,6 +596,64 @@ def test_los_sprites_miden_una_celda():
             "%s es cuadrado" % nombre)
 
 
+DOS_MIN = 2 * 60 * 60
+
+def _con_mudas(n=2):
+    return Culebra(cols=12, rows=12, rng=random.Random(5), mudas=n)
+
+
+def _chocar(g):
+    """la manda derecho contra la pared de arriba hasta que pase algo."""
+    for _ in range(40):
+        r = g.step()
+        if r in ("muda", "dead"):
+            return r
+
+
+def test_la_muda_salva_y_cuesta():
+    g = _con_mudas()
+    g.walls, g.bayas, g.portales = set(), [], None
+    g.body = [(5, y) for y in range(3, 11)]
+    g.dir = (0, -1)
+    chk(_chocar(g) == "muda", "chocar con piel no mata")
+    chk(not g.dead and g.mudas == 1 and len(g.body) == 4, "cuesta media cola")
+    chk(g.ghost > 0 and g.dir != (0, -1), "y sales para otro lado, de fantasma")
+    g.mudas, g.ghost = 0, 0
+    chk(_chocar(g) == "dead" and g.dead, "sin mudas, el choque es el de siempre")
+
+
+def test_el_perdon_de_la_esquina():
+    g = _con_mudas(1)
+    g.walls, g.bayas, g.portales = set(), [], None
+    g.body = [(5, 0), (5, 1), (5, 2)]
+    g.dir = (0, -1)
+    chk(g.step() is None and g.body[0] == (5, 0), "un paso quieto contra la pared")
+    g.set_dir((1, 0))
+    chk(g.step() is None and g.body[0] == (6, 0) and g.mudas == 1,
+        "si doblas a tiempo no pierdes nada")
+
+
+def test_con_mudas_igual_cabe_en_dos_minutos():
+    for s in range(6):
+        r = random.Random(s)
+        g = Culebra(rng=r, mudas=2)
+        n = 0
+        while not g.dead and n < 3 * DOS_MIN:
+            hx, hy = g.body[0]
+            ax, ay = g.apple or (hx, hy)
+            ops = sorted(((1, 0), (-1, 0), (0, 1), (0, -1)),
+                         key=lambda d: abs(hx + d[0] - ax) + abs(hy + d[1] - ay))
+            for d in ops:
+                c = (hx + d[0], hy + d[1])
+                if d != (-g.dir[0], -g.dir[1]) and c not in g.body and c not in g.walls \
+                        and 0 <= c[0] < g.cols and 0 <= c[1] < g.rows:
+                    g.set_dir(d)
+                    break
+            g.frame()
+            n += 1
+        chk(n <= DOS_MIN, "la partida %d duró %d frames" % (s, n))
+
+
 if __name__ == "__main__":
     for fn in (test_inicio, test_mueve, test_no_reversa, test_come,
                test_muere_pared, test_muere_mordida, test_acelera,
@@ -618,7 +676,10 @@ if __name__ == "__main__":
                test_las_aranas_no_se_te_meten_encima, test_el_frenesi_final,
                test_nada_nace_encima_de_nada,
                test_el_frenesi_no_estira_la_partida,
-               test_la_pantalla_es_vertical, test_los_sprites_miden_una_celda):
+               test_la_pantalla_es_vertical, test_los_sprites_miden_una_celda,
+               test_la_muda_salva_y_cuesta,
+               test_el_perdon_de_la_esquina,
+               test_con_mudas_igual_cabe_en_dos_minutos):
         fn()
     print()
     print("=== TODO OK ===" if not FALLAS else "=== %d FALLAS ===" % len(FALLAS))

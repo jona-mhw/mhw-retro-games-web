@@ -180,7 +180,8 @@ def armar_formacion(cual, rng, v):
         fase = rng.uniform(0, math.tau)
         for i in range(17):
             t = i * paso(21)
-            c = W / 2 + math.sin(fase + i * 0.33) * 62
+            # más rápido cae, más suave serpentea: si no, no hay cómo seguirlo
+            c = W / 2 + math.sin(fase + i * 0.33 * min(1.0, 2.6 / v)) * 62
             for x in (c - 36 - 26, c - 36 - 53, c + 36, c + 36 + 27):
                 bloques.append((t, x, 26, DURA if i % 4 == 0 else ROCA))
             if i % 3 == 1:

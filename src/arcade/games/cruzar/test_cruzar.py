@@ -553,6 +553,23 @@ def test_ningun_tramo_estira_el_reloj():
         % c.cruces)
 
 
+from games.cruzar.game import ROCE_VALE  # noqa: E402
+
+def test_el_roce_paga_una_vez():
+    c = Cruce(rng=random.Random(3))
+    car = next(q for q in c.carriles if q.tipo == TRAFICO)
+    c.py, c.gracia = car.y, 0
+    c.px = 100
+    car.cosas = [c.px + PW + 1]                 # pegado a la derecha, sin tocar
+    car.vel = lambda: 0.0
+    ev = []
+    for _ in range(5):
+        ev += c.step(0, 0)
+    r = [e for e in ev if e[0] == "roce"]
+    chk(len(r) == 1 and c.score == ROCE_VALE, "un roce por auto (%d)" % len(r))
+    chk(not any(e[0] == "golpe" for e in ev), "y no cuenta como golpe")
+
+
 if __name__ == "__main__":
     for fn in (test_hay_de_los_dos_tipos, test_el_carril_se_ubica_por_la_y,
                test_el_trafico_da_la_vuelta, test_la_pantalla_vertical_cabe,
@@ -580,7 +597,8 @@ if __name__ == "__main__":
                test_el_reloj_congela_el_trafico_no_la_partida,
                test_los_items_aparecen_en_la_vereda,
                test_la_hora_punta_paga_doble,
-               test_ningun_tramo_estira_el_reloj):
+               test_ningun_tramo_estira_el_reloj,
+               test_el_roce_paga_una_vez):
         fn()
     print()
     print("=== TODO OK ===" if not FALLAS else "=== %d FALLAS ===" % len(FALLAS))

@@ -491,6 +491,35 @@ def test_la_pantalla_va_parada():
         % (g["width"], g["height"]))
 
 
+from games.asteroides.game import (CHICA, CRISTAL_MAX, NOVA_CARGA, Roca)  # noqa: E402
+
+def test_los_cristales_cargan_la_nova():
+    e = Espacio(rng=random.Random(4))
+    chk(not e.nova([]), "sin carga no hay nova")
+    ev = []
+    for _ in range(NOVA_CARGA):
+        e._soltar_cristales(e.x + 20, e.y, 1)
+    e.rocas, e.minas = [], []
+    for _ in range(120):
+        e.gracia = 9
+        e.rocas = []
+        ev += e.step(0, False, False)
+    chk(e.carga == NOVA_CARGA, "la nave los atrae sola (%d)" % e.carga)
+    chk(any(q[0] == "nova_lista" for q in ev), "y avisa cuando está llena")
+    e.rocas = [Roca(e.x + 60, e.y, CHICA, 0, e.rng), Roca(e.x, e.y - 110 - 40, CHICA, 0, e.rng)]
+    ev = []
+    chk(e.nova(ev) and e.carga == 0, "se gasta entera")
+    chk(len(e.rocas) == 1, "barre lo de cerca y no lo de lejos (%d)" % len(e.rocas))
+    chk(e.gracia > 0, "y deja un respiro")
+
+
+def test_los_cristales_no_se_acumulan():
+    e = Espacio(rng=random.Random(8))
+    for _ in range(60):
+        e._soltar_cristales(10, 100, 2)
+    chk(len(e.cristales) <= CRISTAL_MAX, "tienen tope (%d)" % len(e.cristales))
+
+
 if __name__ == "__main__":
     for fn in (test_la_pantalla_va_parada, test_el_campo_da_la_vuelta, test_la_distancia_cuenta_la_vuelta,
                test_la_nave_empuja_hacia_donde_mira,
@@ -517,7 +546,9 @@ if __name__ == "__main__":
                test_la_partida_cabe_en_dos_minutos,
                test_nada_se_acumula_sin_control,
                test_un_buen_jugador_no_acumula_piedras,
-               test_el_campo_nunca_queda_vacio):
+               test_el_campo_nunca_queda_vacio,
+               test_los_cristales_cargan_la_nova,
+               test_los_cristales_no_se_acumulan):
         fn()
     print()
     print("=== TODO OK ===" if not FALLAS else "=== %d FALLAS ===" % len(FALLAS))

@@ -591,6 +591,26 @@ def test_la_pantalla_va_parada():
         % (g["width"], g["height"]))
 
 
+
+
+def test_el_muro_suelta_una_pelota_de_regalo():
+    p = nueva()
+    p._regalo(W / 2, 60)
+    p.step()
+    chk(len(p.balls) == 2 and p.balls[-1][8], "cae el muro y entra otra pelota")
+    for _ in range(MAX_BALLS + 3):
+        p._regalo(W / 2, 60)
+    p.step()
+    chk(len(p.balls) <= MAX_BALLS, "sin pasarse del tope")
+    q = nueva()
+    q._regalo(W / 2, 60)
+    q.step()
+    b = q.balls[-1]
+    b[1], b[3], c = H + 3, 3.0, q.cscore
+    q.step()
+    chk(q.cscore == c, "si se te va, no es punto de la máquina")
+
+
 if __name__ == "__main__":
     for fn in (test_la_pantalla_va_parada, test_inicio, test_la_paleta_no_se_sale, test_rebote_en_tu_paleta,
                test_rebote_en_las_bandas, test_el_punto_se_anota,
@@ -622,7 +642,8 @@ if __name__ == "__main__":
                test_la_muralla_salva_una_vez,
                test_el_saque_espera_y_el_reloj_no,
                test_ni_el_smash_estira_el_reloj,
-               test_un_cruce_tarda_lo_de_siempre):
+               test_un_cruce_tarda_lo_de_siempre,
+               test_el_muro_suelta_una_pelota_de_regalo):
         fn()
     print()
     print("=== TODO OK ===" if not FALLAS else "=== %d FALLAS ===" % len(FALLAS))

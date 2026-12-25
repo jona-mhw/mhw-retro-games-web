@@ -1,0 +1,14 @@
+[game]
+title    = "Rebote"
+author   = "Jona"
+year     = 2026
+badge    = "nuevo"
+width    = 240
+height   = 360
+blurb    = "una sola bala: cada rebote la carga y dobla lo que paga. el número es cuántos rebotes pide cada diana"
+controls = "arrastra hacia atrás y suelta · o izq/der apuntan y espacio lanza · esc salir"
+
+[game.touch]
+pad     = "lr"                  # afinar la puntería
+buttons = [["lanza", "space"]]
+hint    = "tira hacia atrás sobre el juego y suelta"
