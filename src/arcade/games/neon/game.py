@@ -34,7 +34,7 @@ import math
 
 import pyxel
 
-from pixelkit import fx, web
+from pixelkit import fx, mando, sonido, web
 from pixelkit.arcade import Cabinet, UIColors
 from pixelkit.pxtext import text
 
@@ -172,6 +172,14 @@ class BigText:
         pyxel.blt(x, y, 2, 0, v, w, 10, 0, scale=scale)
 
 
+SON = {"pop": "rompe", "graze": "roce", "hit": "dano", "respawn": "vuelo",
+       "bomb": "megaboom", "power": "poder", "pmax": "moneda", "bomb_gain": "vida",
+       "bomb_full": "moneda", "squad": "grande", "boss_in": "alerta",
+       "peligro": "alerta", "phase": "boom", "boss_kill": "boom",
+       "boss_boom": "rompe", "boss_dead": "megaboom", "flee": "pierde",
+       "results": "fase"}
+
+
 class World:
     def __init__(self):
         self.spr = art.bake_all()
@@ -205,6 +213,13 @@ class World:
     @property
     def score(self):
         return self.g.score
+
+    @property
+    def intensidad(self):
+        g = self.g
+        if g.sec == SEC_BOSS:
+            return 3
+        return 2 if g.boss is not None or g.sec == SEC_WARN else 1
 
     # --- input -----------------------------------------------------------------
     def _input(self):
@@ -365,6 +380,13 @@ class World:
         k = ev[0]
         g = self.g
         f = self.fx
+        if k == "kill":
+            big = ev[3] in (TURRET, CARRIER)
+            sonido.son("boom" if big else "rompe", 1.0 if big else 1.2)
+        elif k == "crys":                 # el tono sigue a la cadena
+            sonido.son("nota", sonido.escala(g.mult()))
+        else:
+            sonido.eventos(SON, ev)
         if k == "spark":
             f.burst(ev[1], ev[2], (WHITE, CYAN, CYAN_D), n=2, speed=1.2, life=7,
                     spread=1.6, angle=-math.pi / 2)
@@ -969,7 +991,8 @@ class World:
             text(W - 18 - len(s) * 4, y0 + h - 12, s,
                  YELLOW if (t // 6) % 2 else WHITE)
         if t >= RESULTS_SKIP and not self._over and (t // 20) % 2:
-            hint = "toca para seguir" if web.is_touch() else "enter para seguir"
+            hint = "✕ para seguir" if mando.activo() else "toca para seguir" if web.is_touch() \
+            else "enter para seguir"
             csay(W / 2, y0 + h + 6, hint, DIM)
 
 
@@ -1040,7 +1063,8 @@ class NeonCabinet(Cabinet):
         if not (k in (0, 1, 2, 7, 8) or 12 <= k < 14):
             pyxel.blt(lx, y, 2, 0, 240, w, 9, 0, scale=sc)
         if self._blink(24):
-            go = "toca para jugar" if web.is_touch() else "enter para jugar"
+            go = "✕ para jugar" if mando.activo() else "toca para jugar" if web.is_touch() \
+            else "enter para jugar"
             pyxel.rect(cx - len(go) * 2 - 6, 116, len(go) * 4 + 11, 11, SHADOW)
             pyxel.rectb(cx - len(go) * 2 - 6, 116, len(go) * 4 + 11, 11, MAGENTA)
             csay(cx, 119, go, WHITE)

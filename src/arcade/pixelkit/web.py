@@ -14,8 +14,8 @@ procesos ni disco que sobreviva a un reload, así que:
   cuál mostrar: "nav" (cruceta + OK, para título, récords e iniciales) o
   "play" (los del juego). los botones aprietan teclas de verdad, así que los
   juegos no se enteran de que hay un dedo.
-- **un gamepad físico cuenta como teclado**: se envuelven btn/btnp para que la
-  cruceta valga por flechas y los botones por las teclas que usa cada juego.
+- **un mando físico aprieta teclas de verdad**, igual que los botones táctiles:
+  lo lee mando.js, con un mapa por juego (y su vibración, gatillos y luz).
 
 fuera del navegador (ACTIVE False) todo esto no hace nada.
 """
@@ -34,6 +34,8 @@ if ACTIVE:
 NAV = {"pad": "4", "buttons": [["OK", "enter"]],
        "hint": "toca la pantalla o OK para seguir"}
 MENU = dict(NAV, hint="toca un juego para ver su ficha, otra vez para jugar")
+OVER = dict(NAV, buttons=[["otra", "enter"]], hint="toca para otra partida · volver sale al título")
+INITIALS = dict(NAV, hint="▲ ▼ cambian la letra · OK la confirma")
 PAUSE = dict(NAV, hint="OK sigue · volver sale al título")
 # si un juego no declara [game.touch], cruceta + acción
 DEFAULT_PLAY = {"pad": "4", "buttons": [["acción", "space"]]}
@@ -110,7 +112,8 @@ def touch(scene):
     """muestra los controles de "menu", "nav" o "play". fuera de la web, nada."""
     if not ACTIVE:
         return
-    spec = dict({"menu": MENU, "nav": NAV, "pause": PAUSE}.get(scene, _play))
+    spec = dict({"menu": MENU, "nav": NAV, "pause": PAUSE, "over": OVER,
+                 "initials": INITIALS}.get(scene, _play))
     spec.update(_screen, scene=scene)
     try:
         if is_touch():
@@ -153,6 +156,20 @@ def page_hidden():
         return False
 
 
+def puntero():
+    """dónde está el dedo o el mouse, en píxeles del juego y sin recortar: si se
+    salió de la pantalla mientras arrastraba, sigue contando."""
+    if ACTIVE:
+        try:
+            w, h = pyxel.width, pyxel.height
+            x, y = js.window.mhwDedo("x", w, h), js.window.mhwDedo("y", w, h)
+            if isinstance(x, (int, float)) and isinstance(y, (int, float)):
+                return x, y
+        except Exception:
+            pass
+    return pyxel.mouse_x, pyxel.mouse_y
+
+
 def drag():
     """(dx, dy) en píxeles de juego que se arrastró el trackpad (pad = "drag"
     en [game.touch]) desde la última llamada. llamar una vez por frame. fuera
@@ -164,38 +181,3 @@ def drag():
         return (float(dx), float(dy))
     except Exception:
         return (0.0, 0.0)
-
-
-# --- gamepad -> teclado ---------------------------------------------------
-# A confirma y dispara (espacio y enter valen para eso en todos lados), B y X
-# son las teclas secundarias (guardar/ítem en bloques, disparo alterno en
-# asteroides), START confirma y BACK es el esc.
-_PAD = {
-    pyxel.KEY_UP: (pyxel.GAMEPAD1_BUTTON_DPAD_UP,),
-    pyxel.KEY_DOWN: (pyxel.GAMEPAD1_BUTTON_DPAD_DOWN,),
-    pyxel.KEY_LEFT: (pyxel.GAMEPAD1_BUTTON_DPAD_LEFT,),
-    pyxel.KEY_RIGHT: (pyxel.GAMEPAD1_BUTTON_DPAD_RIGHT,),
-    pyxel.KEY_SPACE: (pyxel.GAMEPAD1_BUTTON_A,),
-    pyxel.KEY_RETURN: (pyxel.GAMEPAD1_BUTTON_A, pyxel.GAMEPAD1_BUTTON_START),
-    pyxel.KEY_X: (pyxel.GAMEPAD1_BUTTON_B,),
-    pyxel.KEY_C: (pyxel.GAMEPAD1_BUTTON_X,),
-    pyxel.KEY_Z: (pyxel.GAMEPAD1_BUTTON_Y,),
-    pyxel.KEY_ESCAPE: (pyxel.GAMEPAD1_BUTTON_BACK,),
-}
-
-
-def _wrap(fn):
-    def wrapped(key, *args, **kwargs):
-        if fn(key, *args, **kwargs):
-            return True
-        return any(fn(b, *args, **kwargs) for b in _PAD.get(key, ()))
-    return wrapped
-
-
-def install_gamepad():
-    """envuelve btn/btnp una sola vez. llamar antes de que corra el juego."""
-    if getattr(pyxel, "_mhw_pad", False):
-        return
-    pyxel.btn = _wrap(pyxel.btn)
-    pyxel.btnp = _wrap(pyxel.btnp)
-    pyxel._mhw_pad = True

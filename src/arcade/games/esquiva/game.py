@@ -36,7 +36,7 @@ import random
 
 import pyxel
 
-from pixelkit import fx, scores, web
+from pixelkit import fx, mando, scores, sonido, web
 from pixelkit.arcade import Cabinet, UIColors
 from pixelkit.pxtext import big_ctext, big_text, big_width, ctext, text
 
@@ -129,6 +129,73 @@ FASES = ((0, "OLEADA 1", "esquiva y junta gemas"),
          ((TIME - FINAL_EN) // 60, "JEFE FINAL", "rompe el núcleo"),
          ((TIME - FRENESI) // 60, "¡FRENESÍ!", "todo vale doble"))
 
+# las formaciones: en vez de bloques sueltos al azar, cada pocos segundos cae
+# una figura que se lee de lejos y tiene una salida. es lo que hace que el
+# segundo 60 no se parezca al 5. cada una es una lista de (cuándo, x, ancho,
+# tipo) y sus gemas marcan el camino bueno.
+MURALLA, DOBLE, ESCALERA, PASILLO, PINZA = range(5)
+FORMA_NOMBRE = {MURALLA: "¡MURALLA!", DOBLE: "¡DOBLE MURALLA!", ESCALERA: "¡ESCALERA!",
+                PASILLO: "¡PASILLO!", PINZA: "¡PINZA!"}
+FORMA_INICIO = 3 * 60            # la primera
+FORMA_GAP = 4 * 60               # descanso entre una y la siguiente
+FORMA_VALE = 10                  # pasarla entera sin que te toquen
+# qué puede salir en cada fase (el jefe final va sin formaciones)
+FORMAS_FASE = ((MURALLA, ESCALERA), (MURALLA, ESCALERA, PASILLO, DOBLE),
+               (PASILLO, DOBLE, PINZA), (PASILLO, DOBLE, PINZA, ESCALERA))
+
+
+def _fila(t, hueco, ancho):
+    """una hilera de lado a lado con un hueco centrado en `hueco`."""
+    out = []
+    w = 18
+    n = W // w + 1
+    for i in range(n):
+        x = i * w - (n * w - W) / 2
+        if x + w - 2 <= hueco - ancho / 2 or x >= hueco + ancho / 2:
+            out.append((t, x, w, ROCA))
+    return out
+
+
+def armar_formacion(cual, rng, v):
+    """los bloques [(cuándo, x, ancho, tipo)] y las gemas [(cuándo, x)] de una
+    formación. `v`: a cuánto caen las cosas, para que la distancia entre
+    hileras sea siempre la misma en píxeles y se pueda pasar."""
+    paso = lambda px: max(1, int(px / v))
+    bloques, gemas = [], []
+    if cual in (MURALLA, DOBLE):
+        c = rng.uniform(46, W - 46)
+        for k in range(1 if cual == MURALLA else 3):
+            t = k * paso(104)
+            bloques += _fila(t, c, 62)
+            gemas += [(t, c), (t + paso(26), c)]
+            # el hueco siguiente queda a un trecho que siempre se alcanza
+            c = max(46, min(W - 46, c + rng.choice((-1, 1)) * rng.uniform(48, 84)))
+    elif cual == ESCALERA:
+        lado = rng.choice((0, 1))
+        for i in range(9):
+            x = i * 23 if lado == 0 else W - 26 - i * 23
+            bloques.append((i * paso(22), x, 26, ROCA))
+        gemas = [(paso(60), W - 24 if lado == 0 else 24), (paso(90), W - 24 if lado == 0 else 24)]
+    elif cual == PASILLO:
+        fase = rng.uniform(0, math.tau)
+        for i in range(17):
+            t = i * paso(21)
+            # más rápido cae, más suave serpentea: si no, no hay cómo seguirlo
+            c = W / 2 + math.sin(fase + i * 0.33 * min(1.0, 2.6 / v)) * 62
+            for x in (c - 36 - 26, c - 36 - 53, c + 36, c + 36 + 27):
+                bloques.append((t, x, 26, DURA if i % 4 == 0 else ROCA))
+            if i % 3 == 1:
+                gemas.append((t, c))
+    else:                                  # la pinza: se cierra y se abre
+        for i in range(11):
+            k = i if i <= 5 else 10 - i
+            t = i * paso(24)
+            for x in (k * 17 - 8, W - 18 - k * 17):
+                bloques.append((t, x, 26, ROCA))
+        gemas = [(paso(24) * 5, W / 2), (paso(24) * 6, W / 2), (paso(24) * 7, W / 2)]
+    return sorted(bloques), sorted(gemas)
+
+
 class Nucleo:
     """el jefe final: flota arriba, va y viene, y ataca en un orden fijo.
 
@@ -180,6 +247,9 @@ class Esquiva:
         self.cool = 0
         self.over = False
         self.spawn_t = 0
+        self.forma = None            # [cuál, t, bloques, gemas, vidas al entrar]
+        self.forma_t = FORMA_INICIO
+        self.formas = 0
         self.gem_t = GEM_GAP
         self.power_t = POWER_GAP
         self.rayo_t = RAYO_GAP
@@ -353,9 +423,48 @@ class Esquiva:
             return DURA
         return ROCA
 
+    def _formacion(self, ev):
+        """suelta la formación en curso, o decide si toca una nueva. mientras
+        cae, el relleno al azar y los rayos esperan: nunca se tapan la salida."""
+        if self.forma is None:
+            if self.nucleo is not None or self.jefe is not None or \
+                    self.time < FINAL_EN + 6 * 60 or \
+                    (self.muros < 2 and self.jefe_t < 5 * 60):
+                return False
+            self.forma_t -= 1
+            if self.forma_t > 0 or self.rayos:
+                return False
+            opciones = FORMAS_FASE[min(self.fase, len(FORMAS_FASE) - 1)]
+            cual = opciones[self.formas % len(opciones)] if self.formas < 2 \
+                else self.rng.choice(opciones)
+            v = min(6.2, 2.1 + self.jugado() * 0.0009)
+            bl, ge = armar_formacion(cual, self.rng, v)
+            self.forma = [cual, 0, bl, ge, self.lives]
+            self.formas += 1
+            ev.append(("formacion", cual))
+        f = self.forma
+        while f[2] and f[2][0][0] <= f[1]:
+            _, x, w, tipo = f[2].pop(0)
+            self.rocks.append([x, HUD - OH, w, tipo, 0.0, 2 if tipo == DURA else 1, 0])
+        while f[3] and f[3][0][0] <= f[1]:
+            self.gems.append([f[3].pop(0)[1], HUD - 6])
+        # el ralentí también frena la figura: si no, se amontonaría
+        f[1] += SLOW_F if self.slow else 1
+        if not f[2] and not f[3]:
+            # termina cuando la última hilera ya pasó la nave
+            if not any(r[1] < PLAYER_Y + PH for r in self.rocks):
+                if self.lives >= f[4]:
+                    ev.append(("limpio", self.px + PW / 2, PLAYER_Y,
+                               self._sumar(FORMA_VALE)))
+                self.forma = None
+                self.forma_t = max(100, FORMA_GAP - self.jugado() // 30)
+        return True
+
     def _spawnear(self, ev):
-        self.spawn_t -= 1
-        if self.spawn_t <= 0:
+        en_forma = self._formacion(ev)
+        if not en_forma:
+            self.spawn_t -= 1
+        if self.spawn_t <= 0 and not en_forma:
             tipo = self._tipo_al_azar()
             w = BUSCA_W if tipo == BUSCA else self.rng.choice(ANCHOS)
             x = self.rng.randint(0, W - w)
@@ -374,7 +483,7 @@ class Esquiva:
                                 self._poder_al_azar()])
             self.power_t = POWER_GAP + self.rng.randrange(120)
         # los rayos, desde la oleada 3 (el núcleo tira los suyos)
-        if self.fase >= 2 and self.nucleo is None:
+        if self.fase >= 2 and self.nucleo is None and not en_forma:
             self.rayo_t -= 1
             if self.rayo_t <= 0:
                 self.rayo_t = RAYO_GAP - 60 * min(2, self.fase - 2) \
@@ -695,6 +804,13 @@ class Esquiva:
 
 
 # --- la piel -----------------------------------------------------------------
+SON = {"gema": "nota", "cadena": "poder", "cadena_rota": "pierde", "roce": "roce",
+       "rompe": "rompe", "raspa": "raspa", "golpe": "dano", "escudo_roto": "toc",
+       "power": "poder", "jefe_entra": "alerta", "jefe_cae": "boom", "fase": "fase",
+       "rayo_aviso": "alerta", "rayo_fuego": "laser", "nucleo_entra": "alerta",
+       "nucleo_ataca": "laser", "nucleo_pega": "toc", "nucleo_enojo": "alerta",
+       "nucleo_cae": "megaboom", "aguantaste": "vida", "limpio": "moneda"}
+PESO = {"golpe": 9, "jefe_cae": 7, "nucleo_cae": 14, "escudo_roto": 4}
 CHISPA_ROCA = (WHITE, RK3, RK2, RK1, RK0)
 CHISPA_GEM = (WHITE, GM3, GM2, GM1)
 CHISPA_GOLPE = (WHITE, LASER2, WARN, LASERDK)
@@ -788,6 +904,12 @@ class World:
     def score(self):
         return self.e.score
 
+    @property
+    def intensidad(self):
+        e = self.e
+        return 3 if e.frenesi() or (e.nucleo and e.nucleo.enojado) else \
+            2 if e.nucleo or e.jefe else min(1, e.fase)
+
     # --- input -----------------------------------------------------------
     def _mover(self):
         e = self.e
@@ -833,6 +955,7 @@ class World:
         if not aprieta:
             return
         if e.disparar():
+            sonido.son("tiro")
             cx = e.px + PW / 2
             self.fx.burst(cx, PLAYER_Y - 2, (WHITE, SHOT, GOLD),
                           n=5, speed=1.1, life=10, spread=1.2, angle=-1.5708)
@@ -840,6 +963,7 @@ class World:
             # sin balas: que se note. chispa apagada en el cañón, el medidor
             # se sacude y un cartel dice qué pasa y que ya vuelve
             self.vacio = 24
+            sonido.son("vacio")
             self.fx.burst(e.px + PW / 2, PLAYER_Y - 2, (DIM, STAR2), n=5,
                           speed=0.8, life=10, spread=1.6, angle=-1.5708)
             if not self.vacio_pop:
@@ -893,7 +1017,16 @@ class World:
 
     def _efecto(self, ev):
         kind = ev[0]
-        if kind == "gema":
+        sonido.eventos(SON, ev, sonido.escala(self.e.gem_cadena) if kind == "gema"
+                       else 1.0)
+        if kind in PESO:
+            self.fx.parar(PESO[kind])
+        if kind == "formacion":
+            self.fx.popup(W / 2, HUD + 40, FORMA_NOMBRE[ev[1]], RK3, life=46, k=2)
+        elif kind == "limpio":
+            self.fx.popup(ev[1], ev[2] - 30, "¡LIMPIO! +%d" % ev[3], ACCENT, life=46, k=2)
+            self.anillo(ev[1], ev[2] + 6, ACCENT, 2.6, 16)
+        elif kind == "gema":
             self.fx.burst(ev[1], ev[2], CHISPA_GEM, n=16, speed=1.8, life=24)
             self.fx.popup(ev[1], ev[2] - 10, "+%d" % ev[3], GM2, k=2)
         elif kind == "cadena":
@@ -1479,7 +1612,8 @@ class EsquivaCabinet(Cabinet):
         bank, u, v, sw, sh = art.SPR["nave"]
         pyxel.blt(cx - sw // 2, ny + 7, bank, u, v, sw, sh, 0, scale=2)
         # el llamado
-        call = "toca para jugar" if web.is_touch() else "enter para jugar"
+        call = "✕ para jugar" if mando.activo() else "toca para jugar" if web.is_touch() \
+            else "enter para jugar"
         lit = self._blink(24)
         pw = len(call) * 4 + 18
         pyxel.rect(cx - pw // 2, 132, pw, 15, ACCENT if lit else OUT)

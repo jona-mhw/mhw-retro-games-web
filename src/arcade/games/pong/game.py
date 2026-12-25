@@ -39,7 +39,7 @@ import random
 
 import pyxel
 
-from pixelkit import fx, web
+from pixelkit import sonido, fx, web
 from pixelkit.arcade import Cabinet, UIColors
 from pixelkit.pxtext import big_ctext, big_text, big_width, text
 
@@ -63,7 +63,7 @@ SAQUE = 40                       # la pelota espera en el medio tras un punto
 
 # velocidades (px por frame). la cancha mide ~1,5 veces la de antes, y todo
 # va 1,5 veces más rápido: un cruce tarda lo mismo que en la cancha acostada
-SAQUE_V, SAQUE_LAT = 2.8, 1.6
+SAQUE_V, SAQUE_LAT = 3.4, 1.7
 VMAX = 6.3                       # hacia el arco
 LAT_MAX = 4.8                    # de costado
 LAT_PEGADA = 2.1                 # cuánto ángulo da pegarle con la punta
@@ -82,7 +82,9 @@ YO, MAQUINA = 1, -1              # quién tocó la pelota por última vez
 
 # una pelota es [x, y, vx, vy, dueño, comba, fuego, drama]. los tests arman
 # pelotas de 5; `_pad` completa lo que falte.
-BALL_LEN = 8
+# el noveno dato es "regalo": la pelota que suelta un muro al caer. te suma
+# igual, pero si se te va no le da el punto a la máquina.
+BALL_LEN = 9
 
 # --- el muro -----------------------------------------------------------------
 # delante de la máquina, de banda a banda. la pelota los rompe y suman aparte
@@ -172,6 +174,7 @@ class Pong:
         self.ttl_p = self.ttl_c = 0
         self.escudo_p = self.escudo_c = 0
         self.muro = []
+        self.nuevas = []                         # pelotas que entran al terminar el frame
         self.muro_n = 0                          # cuántos muros van
         self.muro_vx = 0.0
         self.pvx = 0.0                           # con qué velocidad viene tu paleta
@@ -293,10 +296,18 @@ class Pong:
                 if not any(x[2] for x in self.muro):
                     bono = self._sumar(MURO_BONO)
                     self.muro_n += 1
+                    self._regalo(cx, cy)
                     self._armar_muro()
                     ev.append(("muro_nuevo", bono, self.nombre_muro()))
                 return True
         return False
+
+    def _regalo(self, x, y):
+        """cae el muro y suelta otra pelota: la cancha se llena y dura poco."""
+        if len(self.balls) + len(self.nuevas) < MAX_BALLS:
+            b = _pad([x, y + LAD_H + 6, self.rng.choice((-1.3, 1.3)), 2.6, YO])
+            b[8] = 1
+            self.nuevas.append(b)
 
     # --- tu paleta -----------------------------------------------------------
     def set_player(self, x):
@@ -520,11 +531,14 @@ class Pong:
                 ev.append(("escudo", b[0], b[1], MAQUINA))
             if b[1] < COURT:
                 self._punto(YO, b, ev)
+            elif b[1] > H and b[8]:
+                ev.append(("regalo_ido", b[0]))
             elif b[1] > H:
                 self._punto(MAQUINA, b, ev)
             else:
                 quedan.append(b)
-        self.balls = quedan
+        self.balls = quedan + self.nuevas
+        self.nuevas = []
         if not self.over and (self.pscore >= TO_WIN or self.cscore >= TO_WIN):
             self.over = True
             if self.pscore >= TO_WIN:
@@ -752,6 +766,15 @@ def gran(cx, y, s, col, k=3, sombra=SHADOW):
     big_ctext(cx, y, s, col, scale=k)
 
 
+SON = {"pared": "pared", "efecto": "vuelo", "smash": "smash", "smash_suyo": "laser",
+       "devuelto": "grande", "carga": "poder", "racha": "vida", "racha_rota": "pierde",
+       "ganador": "boom", "ladrillo": "rompe", "blindado": "toc", "muro_nuevo": "boom",
+       "power": "poder", "escudo": "toc", "ronda": "fase", "oro": "alerta",
+       "punto_oro": "alerta", "lento": "vuelo", "victoria": "record",
+       "regalo_ido": "pierde"}
+PESO = {"muro_nuevo": 7, "ganador": 8, "devuelto": 4}
+
+
 class World:
     def __init__(self):
         self.p = Pong()
@@ -782,6 +805,11 @@ class World:
     @property
     def score(self):
         return self.p.score
+
+    @property
+    def intensidad(self):
+        p = self.p
+        return 3 if p.oro else 2 if len(p.balls) > 1 or p.ronda == 2 else p.ronda
 
     def _cartel(self, s, sub=None, col=GOLD, vida=70, k=3):
         """un cartel grande en el medio de la cancha (uno a la vez)."""
@@ -850,6 +878,15 @@ class World:
     def _efecto(self, e):
         p = self.p
         kind = e[0]
+        if kind == "golpe":             # el peloteo canta: sube con el combo
+            sonido.son("golpe", 0.75 if e[3] == MAQUINA
+                       else sonido.escala(p.racha % 10))
+        elif kind == "punto":
+            sonido.son("moneda" if e[1] == YO else "dano")
+        else:
+            sonido.eventos(SON, e)
+        if kind in PESO:
+            self.fx.parar(PESO[kind])
         if kind == "golpe":
             arriba = e[3] == MAQUINA
             self.fx.burst(e[1], e[2], CHISPA_GOLPE, n=10, speed=1.8, life=16,

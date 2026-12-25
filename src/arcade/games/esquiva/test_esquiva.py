@@ -554,6 +554,51 @@ def test_nada_queda_colgado():
     chk(all(r[1] <= H + OH for r in e.rocks), "y nada quedó abajo de la pantalla")
 
 
+from games.esquiva.game import (NAVE_V, OH, PH, PLAYER_Y, PW,  # noqa: E402
+                                armar_formacion)
+
+def test_toda_formacion_se_puede_pasar():
+    """se busca a mano: en qué x se puede estar en cada frame, moviéndose al
+    80% de la velocidad del teclado y con 2 px de aire. si el conjunto se
+    vacía, la figura era una trampa."""
+    for cual in range(5):
+        for v in (2.1, 3.6, 5.0, 6.2):
+            for s in range(12):
+                bl, gemas = armar_formacion(cual, random.Random(s), v)
+                chk(bl and gemas, "la formación %d trae bloques y gemas" % cual)
+                fin = max(b[0] for b in bl) + int((H - HUD) / v) + 2
+                puede = set(range(0, W - PW + 1))
+                paso = int(NAVE_V * 0.8)
+                for f in range(fin):
+                    malas = set()
+                    for t, x, w, _ in bl:
+                        y = HUD - OH + (f - t) * v
+                        if y < PLAYER_Y + PH and y + OH > PLAYER_Y:
+                            malas.update(range(int(x) - PW - 2, int(x + w) + 3))
+                    sig = set()
+                    for x in puede:
+                        sig.update(range(x - paso, x + paso + 1))
+                    puede = {x for x in sig if 0 <= x <= W - PW} - malas
+                    if not puede:
+                        chk(False, "formación %d a %.1f (semilla %d) no tiene salida" % (cual, v, s))
+                        break
+
+
+def test_las_formaciones_salen_y_pagan():
+    e = nueva()
+    vistas = set()
+    limpios = 0
+    while not e.over:
+        e.lives = 3
+        e.gracia = 5
+        for ev in e.step():
+            if ev[0] == "formacion":
+                vistas.add(ev[1])
+            limpios += ev[0] == "limpio"
+    chk(len(vistas) >= 3, "salen figuras distintas (%d)" % len(vistas))
+    chk(limpios >= 3, "y pasarlas limpio paga (%d)" % limpios)
+
+
 if __name__ == "__main__":
     for fn in (test_inicio, test_la_arena_vertical_cabe,
                test_no_se_sale_de_la_pantalla, test_esquivar_suma,
@@ -580,7 +625,9 @@ if __name__ == "__main__":
                test_el_jefe_te_pega_si_te_alcanza,
                test_el_jefe_rebota_en_los_bordes,
                test_la_presion_sube_con_el_reloj,
-               test_la_partida_cabe_en_dos_minutos, test_nada_queda_colgado):
+               test_la_partida_cabe_en_dos_minutos, test_nada_queda_colgado,
+               test_toda_formacion_se_puede_pasar,
+               test_las_formaciones_salen_y_pagan):
         fn()
     print()
     print("=== TODO OK ===" if not FALLAS else "=== %d FALLAS ===" % len(FALLAS))

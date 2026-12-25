@@ -2,3 +2,6 @@ __pycache__/
 *.pyc
 .DS_Store
 src/arcade/.pyxapp_startup_script
+insumos/*
+!insumos/ORIGENES.md
+pruebas.zip

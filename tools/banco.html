@@ -1,0 +1,23 @@
+<!doctype html>
+<!-- banco de pruebas: corre un juego cuadro a cuadro con el pyxel real, sin
+     depender del reloj ni de que la pestaña esté al frente. se maneja desde
+     afuera con banco.* en python (ver tools/banco.py, que se carga solo). -->
+<meta charset="utf-8"><title>banco</title>
+<script src="https://cdn.jsdelivr.net/gh/kitao/pyxel@v2.9.9/wasm/pyxel.js"></script>
+<div id="pyxel-screen" style="width:320px;height:240px"></div>
+<script>
+(async () => {
+  window.mhwZip = new Uint8Array(await (await fetch("../pruebas.zip")).arrayBuffer());
+  const banco = await (await fetch("banco.py")).text();
+  setInterval(() => { const c = window.pyxelContext; if (c && c.resolveInput) c.resolveInput(); }, 50);
+  await launchPyxel({ command: "run", script: `
+import io, os, sys, zipfile
+import js
+os.makedirs("/tmp/pru", exist_ok=True)
+zipfile.ZipFile(io.BytesIO(js.window.mhwZip.to_bytes())).extractall("/tmp/pru")
+os.chdir("/tmp/pru"); sys.path.insert(0, "/tmp/pru")
+` });
+  window.pyxelContext.pyodide.runPython(banco);
+  window.mhwListo = true;
+})();
+</script>

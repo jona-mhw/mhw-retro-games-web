@@ -42,7 +42,7 @@ import random
 
 import pyxel
 
-from pixelkit import scores, web
+from pixelkit import mando, scores, sonido, web
 from pixelkit.arcade import Cabinet, UIColors
 from pixelkit.pxtext import big_ctext, big_text, big_width, ctext, text
 
@@ -69,6 +69,8 @@ MULT_MAX = 5
 VUELTA_TTL = 12 * 60             # tardar más que esto enfría la racha
 # con 14 carriles cada cruce es un viaje más largo que con los 11 de antes:
 # vale un cuarto más, así el puntaje por minuto queda en la misma escala
+ROCE_VALE = 10                   # un auto te pasa rozando y no te toca
+ROCE_PX = 7
 CRUCE_VALE = 125
 
 TRAFICO, CINTA, RIO, TREN, VEREDA = range(5)
@@ -340,6 +342,8 @@ class Cruce:
         return self.carriles[int((y - TOP) // LANE_H)]
 
     # --- movimiento --------------------------------------------------------
+    rozando, roces = False, 0
+
     def mover(self, dx, dy, ev):
         if self.over:
             return
@@ -412,6 +416,8 @@ class Cruce:
             self.hielo -= 1
             if not self.hielo:
                 ev.append(("deshielo",))
+        if dx or dy:
+            self.rozando = self.rozando and not dy    # carril nuevo, roce nuevo
         self.mover(dx, dy, ev)
         ritmo = self.ritmo_actual()
         for c in self.carriles:
@@ -430,6 +436,15 @@ class Cruce:
                     self._golpe(ev, self.px, self.py,
                                 "tren" if carril.tipo == TREN else "auto")
                     return ev
+                # rozar paga, una vez por auto: el que se arriesga lo nota
+                cerca = not self.gracia and not self.hielo and carril.toca(
+                    self.px + HOLGURA - ROCE_PX, PW - 2 * (HOLGURA - ROCE_PX)) is not None
+                if cerca and not self.rozando:
+                    self.roces += 1
+                    n = ROCE_VALE * self.mult()
+                    self.score += n
+                    ev.append(("roce", self.px, self.py, n))
+                self.rozando = cerca
             elif carril.tipo == CINTA:
                 # la cinta te arrastra: si no estás sobre una, no pasa nada
                 # malo (es piso firme), pero si estás, te lleva — y te puedes
@@ -582,6 +597,12 @@ def bicho(x, y, aw, ah, ramp, mira=(0, -1), pies=True):
         pyxel.rect(x + aw - 4, y + ah, 3, 1, c0)
 
 
+SON = {"cruce": "grande", "vida": "vida", "escudo_roto": "toc", "moneda": "moneda",
+       "item": "poder", "aviso_tren": "tren", "racha_fria": "pierde",
+       "climax": "alerta", "roce": "roce", "deshielo": "vuelo"}
+PESO = {"golpe": 9, "cruce": 4, "escudo_roto": 4}
+
+
 class World:
     def __init__(self):
         art.bake_sprites()
@@ -600,7 +621,7 @@ class World:
         self.hud_golpe = 0
         self.touch = web.is_touch()
         self._fondo(todos=True)
-        self._cartel("BARRIO", "cruce 1", ACCENT, vida=80)
+        self.arranca = True          # el cartel espera a que termine la cuenta
 
     @property
     def over(self):
@@ -620,8 +641,16 @@ class World:
     def _cartel(self, s, sub=None, col=GOLD, vida=60, k=3):
         self.carteles = [[s, sub, col, vida, vida, k]]
 
+    @property
+    def intensidad(self):
+        c = self.c
+        return 3 if c.climax else min(2, c.cruces // 2)
+
     def update(self):
         c = self.c
+        if self.arranca:
+            self.arranca = False
+            self._cartel("BARRIO", "cruce 1", ACCENT, vida=80)
         dx = (1 if pyxel.btnp(pyxel.KEY_RIGHT, 10, 4) or
               pyxel.btnp(pyxel.KEY_D, 10, 4) else 0) \
             - (1 if pyxel.btnp(pyxel.KEY_LEFT, 10, 4) or
@@ -635,6 +664,11 @@ class World:
         if dy or dx:
             self.salto = 0
             self.mira = (dx, dy)
+            # cada carril es una nota: cruzar entero toca la escala
+            sonido.son("salto", sonido.escala((BOTTOM - c.py) // LANE_H + 1)
+                       if dy < 0 else 0.9)
+            self.fx.burst(c.px + PW / 2, c.py + LANE_H - 3, (WHITE, DIM), n=4,
+                          speed=0.8, life=10, angle=1.5708, spread=2.4)
         self.salto += 1
         for ev in c.step(dx, dy):
             self._efecto(ev)
@@ -658,7 +692,18 @@ class World:
 
     def _efecto(self, ev):
         k = ev[0]
-        if k == "cruce":
+        if k == "golpe":
+            sonido.son({"agua": "agua", "tren": "boom"}.get(
+                ev[4] if len(ev) > 4 else "auto", "dano"))
+        else:
+            sonido.eventos(SON, ev)
+        if k in PESO:
+            self.fx.parar(PESO[k])
+        if k == "roce":
+            self.fx.burst(ev[1] + PW / 2, ev[2] + LANE_H / 2, (WHITE, GOLDHI, GOLD),
+                          n=8, speed=1.6, life=12)
+            self.fx.popup(ev[1] + PW / 2, ev[2] - 8, "¡UF! +%d" % ev[3], GOLD, life=26)
+        elif k == "cruce":
             _, x, y, ganado, mult = ev
             self.fx.burst(x + PW / 2, TOP - 6, CONFETI, n=44, speed=2.8,
                           life=44, angle=-1.5708, spread=2.6, gravity=0.08)
@@ -1160,7 +1205,8 @@ class CruzarCabinet(Cabinet):
         bicho(cx - 7, int(90 - hop), 14, 14, (PL3, PL2, PL1, PL0), (0, -1),
               pies=hop < 1)
         # el llamado
-        call = "toca para jugar" if web.is_touch() else "enter para jugar"
+        call = "✕ para jugar" if mando.activo() else "toca para jugar" if web.is_touch() \
+            else "enter para jugar"
         lit = self._blink(24)
         pw = len(call) * 4 + 18
         pyxel.rect(cx - pw // 2, 120, pw, 15, GOLD if lit else OUT)

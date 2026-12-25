@@ -11,7 +11,7 @@ from collections import deque
 
 import pyxel
 
-from pixelkit import config, crt, fx, web
+from pixelkit import config, crt, fx, sonido, web
 from pixelkit.blit import FpsMeter, blit_slow, fast_blit
 from pixelkit.palette import shades as _shades
 from pixelkit.pxtext import big_ctext, big_text, big_width, ctext, text as pxtext
@@ -307,6 +307,15 @@ TAB_W = W // len(CATS)
 TOOL_CAT = {k: c for c, (_, ks) in enumerate(CATS) for k in ks}
 
 
+# cómo suena pintar con cada material: (sonido, tono)
+SON_PINCEL = {K_WATER: ("burbuja", 1.0), K_OIL: ("burbuja", 0.6), K_ACID: ("burbuja", 1.6),
+              K_LAVA: ("burbuja", 0.4), K_VIRUS: ("burbuja", 2.0), K_GAS: ("vuelo", 0.7),
+              K_FIRE: ("raspa", 0.6), K_SPARK: ("chispa", 1.2), K_STONE: ("toc", 0.5),
+              K_WALL: ("toc", 0.4), K_WOOD: ("toc", 0.7), K_METAL: ("toc", 1.6),
+              K_ICE: ("toc", 2.2), K_BHOLE: ("vuelo", 0.4), K_EMPTY: ("raspa", 1.0)}
+SON_LUZ = tuple(i for i in range(256) if _KIND[i] in (K_FIRE, K_SPARK))
+
+
 def cat_of(tool):
     """la pestaña donde vive la herramienta n."""
     return TOOL_CAT[TOOLS[tool]]
@@ -349,6 +358,8 @@ class Sim:
         self.awake = NCHUNK
         self.bursts = []               # fuegos artificiales abriéndose: [x, y, r, rmax, color]
         self.flash = 0                 # frames de fogonazo pendientes (los rayos)
+        # lo que pasó desde la última vez que se miró, para ponerle sonido
+        self.n_boom = self.n_fuegos = self.n_rayos = 0
 
     def clear(self):
         self.g[:] = self._zero
@@ -1312,6 +1323,7 @@ class Sim:
                 return
 
     def explode(self, x, y):
+        self.n_boom += 1
         g, aux = self.g, self.aux
         r = random.random
         ri = random.randint
@@ -1351,6 +1363,7 @@ class Sim:
 
     def _reventar(self, x, y, color):
         """el cohete llegó arriba: se abre en un anillo que crece."""
+        self.n_fuegos += 1
         self.g[y * W + x] = 0
         self.aux[y * W + x] = 0
         self.bursts.append([x, y, 1.0, random.randint(9, 15), color % NFW])
@@ -1388,6 +1401,7 @@ class Sim:
         """un rayo: cae del cielo en zigzag hasta (tx, ty), o hasta lo primero
         que encuentre en el camino, y ahí descarga. energiza el metal, prende
         lo que arde, revienta la pólvora y lanza los cohetes."""
+        self.n_rayos += 1
         g = self.g
         r = random.random
         tx = max(0, min(W - 1, tx))
@@ -1979,6 +1993,8 @@ class App:
         # con el demo vivo detrás; enter (o tocar) entra a la mesa de arena.
         self.scene = "play" if self.test else "title"
         self.tanim = 0
+        self.son_t = 0
+        sonido.musica("powder", 0, baja=True)
         web.touch("play" if self.test else "nav")
 
     def _meter(self):
@@ -2023,6 +2039,7 @@ class App:
     def elegir(self, n):
         self.tool = n
         self.cat = cat_of(n)
+        sonido.son("mover", 0.8 + n * 0.04)
         self._toast(NAMES[TOOLS[n]], 40)
 
     def _toast(self, s, t=70):
@@ -2049,6 +2066,9 @@ class App:
             if (pyxel.btnp(pyxel.KEY_RETURN) or pyxel.btnp(pyxel.KEY_SPACE)
                     or pyxel.btnp(pyxel.MOUSE_BUTTON_LEFT)):
                 self.scene = "play"
+                self.sim.n_boom = self.sim.n_fuegos = self.sim.n_rayos = 0
+                sonido.son("elegir")
+                sonido.musica("powder", 0)
                 web.touch("play")
                 self._toast("pinta arriba · elige material abajo", 150)
             self.sim.step()           # el demo sigue vivo detrás del título
@@ -2062,6 +2082,28 @@ class App:
         self.play_input()
         if not self.paused:
             self.sim.step()
+        self._suena()
+
+    def _suena(self):
+        """la mesa hecha ruido: explosiones, fuegos, rayos y el crepitar."""
+        s = self.sim
+        self.son_t += 1
+        if s.n_rayos:
+            sonido.son("rayo")
+        if self.son_t % 5 == 0 or s.n_boom > 5:
+            if s.n_boom:
+                sonido.son("megaboom" if s.n_boom > 5 else "boom",
+                           1.3 - min(0.6, s.n_boom * 0.1))
+            if s.n_fuegos:
+                sonido.son("boom", 1.7)
+                sonido.son("chispa", 0.8)
+            s.n_boom = s.n_fuegos = 0
+        s.n_rayos = 0
+        if self.son_t % 14 == 0 and not self.paused:
+            n = sum(s.g.count(i) for i in SON_LUZ)      # cuánto está ardiendo
+            if n > 12:
+                sonido.son("chispa", 0.7 + min(0.6, n / 900) + (self.son_t % 3) * 0.1)
+            sonido.nivel(2 if n > 700 else 1 if n > 120 else 0)
 
     def play_input(self):
         if pyxel.btnp(pyxel.KEY_H):
@@ -2128,6 +2170,8 @@ class App:
                     self.sim.paint(x0 + (x1 - x0) * st // steps,
                                    y0 + (y1 - y0) * st // steps, kind, self.rad)
                 self.prev = (x1, y1)
+                if press or self.son_t % 6 == 0:
+                    sonido.son(*SON_PINCEL.get(kind, ("grano", 1.0)))
             self.last = (x1, y1)
         else:
             self.prev = None
