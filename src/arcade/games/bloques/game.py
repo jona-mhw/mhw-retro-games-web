@@ -46,7 +46,7 @@ import random
 
 import pyxel
 
-from pixelkit import fx, web
+from pixelkit import fx, sonido, web
 from pixelkit.arcade import Cabinet, UIColors
 from pixelkit.pxtext import big_ctext, big_text, big_width, ctext, text
 
@@ -671,6 +671,12 @@ TAP_PX = 5
 TAP_FRAMES = 16
 
 
+SON = {"b2b": "vida", "oro": "moneda", "dorada": "poder", "perfecto": "megaboom",
+       "bomba": "boom", "freno": "vuelo", "item_gana": "poder", "basura": "alerta",
+       "fiebre": "alerta", "tope": "boom", "tiempo": "fin", "combo_roto": "pierde"}
+PESO = {"bomba": 7, "perfecto": 10, "basura": 3}
+
+
 class World:
     """el tetris jugándose: input, dibujo y chispas. el Cabinet lo envuelve."""
 
@@ -702,10 +708,16 @@ class World:
         return self.t.score
 
     # --- input -----------------------------------------------------------
+    @property
+    def intensidad(self):
+        t = self.t
+        return 3 if t.fiebre() else min(2, t.level // 3)
+
     def update(self):
         t = self.t
         self.f += 1
         ev = []
+        antes = (t.pk, t.px, t.shape)
         if pyxel.btnp(pyxel.KEY_LEFT, 12, 2) or pyxel.btnp(pyxel.KEY_A, 12, 2):
             t.move(-1)
         if pyxel.btnp(pyxel.KEY_RIGHT, 12, 2) or pyxel.btnp(pyxel.KEY_D, 12, 2):
@@ -726,7 +738,13 @@ class World:
             ev += t.frame(soft=soft)
         for e in ev:
             self._efecto(e)
+        if t.pk == antes[0] and not any(e[0] == "drop" for e in ev):
+            if t.shape != antes[2]:
+                sonido.son("mover", 1.5)
+            elif t.px != antes[1]:
+                sonido.son("mover", 0.8 + t.px * 0.03)   # más agudo a la derecha
         if t.level != self.lvl:
+            sonido.son("fase")
             self.lvl = t.level
             self._cartel("NIVEL %d" % t.level, TXT, "¡MÁS RÁPIDO!", ACCENT, 70)
             for k in range(16):
@@ -856,8 +874,16 @@ class World:
     def _efecto(self, e):
         kind = e[0]
         cx = BX + BW / 2
+        sonido.eventos(SON, e)
+        if kind in PESO:
+            self.fx.parar(PESO[kind])
         if kind == "lineas":
             _, n, filas, ganado, combo = e
+            # el combo sube la escala, y las líneas grandes frenan el mundo
+            sonido.son("grande" if n >= 3 else "linea", sonido.escala(combo - 1))
+            if n == 4:
+                sonido.son("boom")
+            self.fx.parar((0, 3, 5, 7, 12)[n])
             for f in filas:
                 self.barridos.append([f, 16])
                 for c in range(COLS):
@@ -896,6 +922,7 @@ class World:
             self.fx.destello(GOLD)
         elif kind == "drop":
             caida, celdas, col = e[1], e[2], e[3]
+            sonido.son("cae" if caida > 2 else "toc", 1.0 if caida > 2 else 0.6)
             self.aterriza.append([celdas, 8])
             if caida > 0:
                 # polvo donde aterriza y una estela que sube por donde bajó

@@ -1,7 +1,8 @@
 <!doctype html>
 <!-- las pruebas con el pyxel de verdad, el del navegador:
      python tools/build.py && python tools/servir.py
-     http://localhost:8940/tools/pruebas.html?m=games.pong.test_pong -->
+     http://localhost:8940/tools/pruebas.html?m=games.pong.test_pong
+     powder es larga: agregar &parte=0/4, 1/4, 2/4 y 3/4 en pestañas aparte -->
 <meta charset="utf-8"><title>pruebas</title>
 <script src="https://cdn.jsdelivr.net/gh/kitao/pyxel@v2.9.9/wasm/pyxel.js"></script>
 <div id="pyxel-screen" style="width:320px;height:240px"></div>
@@ -20,11 +21,22 @@ os.chdir("/tmp/pru"); sys.path.insert(0, "/tmp/pru")
 from pixelkit import web
 web.ACTIVE = False          # las pruebas miran la lógica, no la página
 res = {}
+PARTE = tuple(int(x) for x in "${new URLSearchParams(location.search).get("parte") || "0/1"}".split("/"))
 for m in ${JSON.stringify(mods)}:
     out, t = io.StringIO(), time.time()
     with contextlib.redirect_stdout(out):
         try:
-            runpy.run_module(m, run_name="__main__", alter_sys=True)
+            i, n = PARTE
+            if n == 1:
+                runpy.run_module(m, run_name="__main__", alter_sys=True)
+            else:           # las suites largas se reparten en varias pestañas
+                import importlib, random
+                mod = importlib.import_module(m)
+                for k, f in enumerate([k for k in vars(mod) if k.startswith("test_")]):
+                    if k % n == i:
+                        random.seed(1234)
+                        vars(mod)[f]()
+                print("FALLAS", mod.FALLAS) if mod.FALLAS else print("=== TODO OK ===")
         except BaseException:
             print(traceback.format_exc())
     txt = out.getvalue()

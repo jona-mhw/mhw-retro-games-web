@@ -51,7 +51,7 @@ from games.autos.art import (ACCENT, ASPHALT, BG, BILL, BILL0, BILL2, CAR0,
                              PANEL3, PED1, PED2, PED3, PED4, SHADOW, SIDE,
                              SKID, SKIN, SMOKE1, SMOKE2, SPARK1, SPARK2,
                              SPARK3, TRUNK, TXT, WATER, WHITE, WINLIT)
-from pixelkit import fx, web
+from pixelkit import fx, sonido, web
 from pixelkit.arcade import Cabinet, UIColors
 from pixelkit.pxtext import big_ctext, big_text, big_width, ctext, text
 
@@ -1024,6 +1024,14 @@ def con_dedo():
 MISION_COL = {"entrega": ORANGE, "ruta": NITRO1, "escape": LIGHTR}
 MISION_TIT = {"entrega": "ENTREGA", "ruta": "CARRERA", "escape": "CERCO"}
 OBJ_COL = {"paquete": ORANGE, "destino": ORANGE, "meta": NITRO1, "banco": BILL2}
+SON = {"fajo": "moneda", "choque": "golpe", "embiste": "dano", "marcado": "dano",
+       "atropello": "cae", "power": "poder", "deposito": "vida", "wanted": "alerta",
+       "estrella_menos": "fase", "enfriado": "fase", "racha_rota": "pierde",
+       "salto": "salto", "aterrizaje": "grande", "derrape": "nota",
+       "mision": "elegir", "mision_paso": "nota", "mision_ok": "vida",
+       "mision_fail": "pierde", "heli": "alerta", "fin": "boom"}
+PESO = {"embiste": 7, "deposito": 3, "mision_ok": 4, "aterrizaje": 2}
+
 RW, RH = 64, 64                  # el radar: una ventana del plano, a 2 px por tile
 KINDS = (ROAD, SIDEWALK, GRASS, TREE, FOUNT, BLD)
 ROPA = (PED1, PED2, PED3, PED4)
@@ -1159,6 +1167,7 @@ class World:
         self.f = 0                          # reloj de animación propio
         self.thr = 0
         cx, cy = self._cam_target()
+        self.radar_izq = False
         self.camx, self.camy = cx, cy
 
     @property
@@ -1181,8 +1190,17 @@ class World:
             - (1 if pyxel.btn(pyxel.KEY_LEFT) or pyxel.btn(pyxel.KEY_A) else 0)
         return thr, st
 
+    @property
+    def intensidad(self):
+        return min(3, (self.p.wanted + 1) // 2)
+
     def update(self):
         self.tick(*self.leer())
+        if self.f % 3 == 0:              # el motor, las gomas y la sirena
+            car = self.p.car
+            sonido.motor(min(1.0, abs(car.spd) / car.maxspd) + (0.2 if self.p.nitro else 0),
+                         not car.air and car.drift_ang() > 0.25 and car.spd > 1.5,
+                         self.p.wanted if self.p.cops else 0)
 
     def tick(self, thr, st):
         p = self.p
@@ -1251,6 +1269,9 @@ class World:
         kind = e[0]
         p = self.p
         car = p.car
+        sonido.eventos(SON, e, sonido.escala(p.mult() * 2 - 2) if kind == "fajo" else 1.0)
+        if kind in PESO:
+            self.fx.parar(PESO[kind])
         if kind == "fajo":
             _, x, y, monto = e
             self.fx.burst(x, y, CASH, n=14, speed=1.9, life=26)
@@ -1803,7 +1824,14 @@ class World:
         car = p.car
         u = int(max(0, min(MW * 2 - RW, car.x / TILE * 2 - RW / 2)))
         v = int(max(0, min(MH * 2 - RH, car.y / TILE * 2 - RH / 2)))
-        mx, my = W - RW - 5, H - RH - 5
+        # si el auto queda debajo, el plano se corre a la otra esquina
+        sx, sy = car.x - self.camx, car.y - self.camy + HUD
+        if sy > H - RH - 28:
+            if sx > W - RW - 26:
+                self.radar_izq = True
+            elif sx < RW + 26:
+                self.radar_izq = False
+        mx, my = 5 if self.radar_izq else W - RW - 5, H - RH - 5
         pyxel.rect(mx - 3, my - 3, RW + 6, RH + 6, OUTLINE)
         pyxel.blt(mx, my, self.radar, u, v, RW, RH)
         pyxel.rectb(mx - 2, my - 2, RW + 4, RH + 4, PANEL3)
@@ -1892,7 +1920,7 @@ class World:
     def _chips(self):
         """los poderes activos y el derrape en curso, en chips a la izquierda."""
         p = self.p
-        y = H - 18
+        y = H - 18 - (RH + 6 if self.radar_izq else 0)
         if p.drift > 6:
             self._chip(y, "DERRAPE", GOLD, min(1.0, p.drift / DRIFT_MIN))
             y -= 15

@@ -38,7 +38,7 @@ import weakref
 
 import pyxel
 
-from pixelkit import fx, scores, web
+from pixelkit import fx, scores, sonido, web
 from pixelkit.arcade import Cabinet, UIColors
 from pixelkit.pxtext import big_ctext, big_text, big_width, text
 
@@ -102,6 +102,14 @@ POWER_CHANCE = 0.16              # probabilidad de que una chica deje un poder
 MINA_POWER = 0.35                # y una mina
 NOVA_R = 76
 POWER_R = 8                      # radio de la cápsula
+
+# la nova propia: las piedras sueltan cristales, la nave los atrae de cerca y
+# con NOVA_CARGA juntos la sueltas tú, cuando te convenga
+NOVA_CARGA = 14
+NOVA_PROPIA_R = 104
+CRISTAL_TTL = 7 * 60
+CRISTAL_IMAN = 52
+CRISTAL_MAX = 40
 
 # el combo: roturas seguidas. si pasa más de COMBO_TTL entre una y otra, se
 # enfría. el techo evita que un campo lleno de chicas valga una fortuna.
@@ -271,6 +279,9 @@ class Espacio:
         self.tormenta_t = 0
         self.en_tormenta = False
         self.disparos = 0
+        self.cristales = []          # [x, y, vx, vy, ttl]
+        self.carga = 0
+        self.novas = 0
         self._nueva_oleada([])
 
     # --- poblar ----------------------------------------------------------
@@ -338,6 +349,50 @@ class Espacio:
         ev.append(("tiro", self.x, self.y))
         return True
 
+    def nova(self, ev):
+        """suelta la carga: barre todo alrededor y te deja un respiro."""
+        if self.over or self.carga < NOVA_CARGA:
+            return False
+        self.carga = 0
+        self.novas += 1
+        self.gracia = max(self.gracia, 45)
+        ev.append(("nova", self.x, self.y))
+        self.tiros = [t for t in self.tiros if t[5]]     # los tiros ajenos, fuera
+        self._onda(self.x, self.y, NOVA_PROPIA_R, ev)
+        return True
+
+    def _soltar_cristales(self, x, y, n):
+        for i in range(n):
+            if len(self.cristales) >= CRISTAL_MAX:
+                return
+            a = (self.rotas * 2.4 + i * math.tau / n)     # sin azar: en abanico
+            self.cristales.append([x, y, math.cos(a) * 1.1, math.sin(a) * 1.1,
+                                   CRISTAL_TTL])
+
+    def _cristales(self, ev):
+        quedan = []
+        for c in self.cristales:
+            c[4] -= 1
+            dx, dy = self.x - c[0], self.y - c[1]
+            dx -= W * round(dx / W)                       # el campo se envuelve
+            dy -= (H - FIELD_TOP) * round(dy / (H - FIELD_TOP))
+            d = math.hypot(dx, dy) or 1.0
+            if d < CRISTAL_IMAN:
+                c[2] += dx / d * 0.42
+                c[3] += dy / d * 0.42
+            c[2] *= 0.95
+            c[3] *= 0.95
+            c[0], c[1] = envolver(c[0] + c[2], c[1] + c[3])
+            if d < SHIP_R + 5:
+                if self.carga < NOVA_CARGA:
+                    self.carga += 1
+                    ev.append(("cristal", c[0], c[1], self.carga))
+                    if self.carga == NOVA_CARGA:
+                        ev.append(("nova_lista",))
+            elif c[4] > 0:
+                quedan.append(c)
+        self.cristales = quedan
+
     def frenar(self, f=FRENO):
         self.vx *= f
         self.vy *= f
@@ -395,6 +450,7 @@ class Espacio:
         self._cometas(ev)
         self._choques(ev)
         self._powers(ev)
+        self._cristales(ev)
         self._oleadas(ev)
         self._tormenta(ev)
 
@@ -510,6 +566,7 @@ class Espacio:
         ev.append(("rompe", roca.x, roca.y, roca.tam, vale))
         if self.combo % COMBO_CADA == 0 and m > 1:
             ev.append(("combo", roca.x, roca.y, m))
+        self._soltar_cristales(roca.x, roca.y, 2 if roca.tam == GRANDE else 1)
         if roca.tam > CHICA:
             for _ in range(2):
                 a = self.rng.uniform(0, math.tau)
@@ -662,6 +719,14 @@ class Espacio:
 
 
 # --- la piel -----------------------------------------------------------------
+SON = {"tiro": "tiro", "combo": "poder", "combo_frio": "pierde", "oleada": "fase",
+       "oleada_limpia": "vida", "tormenta": "alerta", "dorada_entra": "alerta",
+       "dorada": "moneda", "mina": "boom", "cometa_aviso": "alerta",
+       "cometa": "grande", "caza": "boom", "caza_entra": "alerta",
+       "caza_tira": "laser", "golpe": "dano", "escudo_roto": "toc",
+       "power": "poder", "chispa": "toc", "nova_lista": "vida", "nova": "megaboom"}
+PESO = {"golpe": 10, "caza": 6, "dorada": 4, "nova": 8, "mina": 2}
+
 # la paleta: rampas de 4-5 tonos (brillo, luz, medio, sombra, contorno).
 (BG, SHADOW, WHITE, TXT, DIM, PANEL, PANEL2, GRID,
  # el cielo: degradé de arriba (azul noche) a abajo (violeta), y la nebulosa
@@ -909,6 +974,7 @@ class World:
         self.sprites = weakref.WeakKeyDictionary()   # roca -> (imagen, paso)
         self.cartel = None
         self.hud_golpe = 0
+        self.nova_no = 0
         self.camx = self.camy = 0.0   # para el paralaje de las estrellas
         rng = random.Random(3)
         self.capas = [
@@ -932,6 +998,12 @@ class World:
     def score(self):
         return self.e.score
 
+    @property
+    def intensidad(self):
+        e = self.e
+        return 3 if e.tormenta() else 2 if e.cazador or e.mult() >= 4 else \
+            1 if e.oleada > 2 else 0
+
     def update(self):
         e = self.e
         rot = (1 if pyxel.btn(pyxel.KEY_RIGHT) or pyxel.btn(pyxel.KEY_D) else 0) \
@@ -943,7 +1015,15 @@ class World:
             self.fx.pop(W / 2, H - 40, "AUTO-FUEGO SÍ" if self.auto
                         else "AUTO-FUEGO NO", ACCENT if self.auto else TXT,
                         life=50)
-        fire = self.auto or pyxel.btn(pyxel.KEY_SPACE) or pyxel.btn(pyxel.KEY_X)
+        fire = self.auto or pyxel.btn(pyxel.KEY_SPACE)
+        if pyxel.btnp(pyxel.KEY_X) or pyxel.btnp(pyxel.KEY_RETURN):
+            pedida = []
+            if e.nova(pedida):
+                for ev in pedida:
+                    self._efecto(ev)
+            else:
+                sonido.son("vacio")
+                self.nova_no = 24
         if pyxel.btnp(pyxel.KEY_DOWN) or pyxel.btnp(pyxel.KEY_S):
             e.frenar()
             self.fx.burst(e.x, e.y, (WHITE, GLASS2, DIM), n=10, speed=1.6,
@@ -980,7 +1060,7 @@ class World:
             if c[7] > 0:
                 vivos.append(c)
         self.cascos = vivos
-        for campo in ("hud_golpe", "auto_fx"):
+        for campo in ("hud_golpe", "auto_fx", "nova_no"):
             v = getattr(self, campo)
             if v:
                 setattr(self, campo, v - 1)
@@ -1024,7 +1104,26 @@ class World:
 
     def _efecto(self, ev):
         k = ev[0]
-        if k == "rompe":
+        if k == "rompe":                  # cuanto más grande, más grave
+            sonido.son("rompe", (1.25, 1.0, 0.7)[ev[3]])
+        elif k == "cristal":
+            sonido.son("nota", sonido.escala(ev[3] * 10 // NOVA_CARGA))
+        else:
+            sonido.eventos(SON, ev)
+        if k in PESO:
+            self.fx.parar(PESO[k])
+        if k == "cristal":
+            self.fx.burst(ev[1], ev[2], (WHITE, SHIELDC, ACCENT), n=4, speed=1.0, life=10)
+        elif k == "nova_lista":
+            self.fx.pop(W / 2, H - 58, "¡NOVA LISTA!", SHIELDC, life=60)
+        elif k == "nova":
+            for r in (4, 20, 40):
+                self.ondas.append([ev[1], ev[2], r, NOVA_PROPIA_R])
+            self.fx.burst(ev[1], ev[2], (WHITE, SHIELDC, ACCENT, SHIP1), n=60,
+                          speed=5.0, life=30)
+            self.fx.shake(9)
+            self.fx.destello(WHITE, 7)
+        elif k == "rompe":
             x, y, tam, vale = ev[1], ev[2], ev[3], ev[4]
             r = RADIO[tam]
             self.fx.burst(x, y, CHISPA_ROCA, n=8 + tam * 7, speed=1.6 + tam * 0.5,
@@ -1131,6 +1230,12 @@ class World:
             pyxel.rectb(0, FIELD_TOP, W, FIELD_H, WARN)
             pyxel.rectb(1, FIELD_TOP + 1, W - 2, FIELD_H - 2, WARN2)
         self._humo()
+        for c in e.cristales:                          # los cristales, girando
+            if c[4] < 90 and (fc // 4) % 2:
+                continue
+            x, y, g = int(c[0]), int(c[1]), abs((fc // 4 + int(c[4])) % 4 - 2)
+            pyxel.tri(x, y - 3, x - g, y, x + g, y, WHITE)
+            pyxel.tri(x, y + 3, x - g, y, x + g, y, SHIELDC)
         for p in e.powers:
             self._power(p)
         for m in e.minas:
@@ -1479,6 +1584,15 @@ class World:
         else:
             pyxel.rectb(ax, 19, 25, 8, GRID)
             text(ax + 5, 20, "AUTO", DIM)
+        # la nova: se llena con los cristales, y llena late
+        lleno = e.carga >= NOVA_CARGA
+        nx, nw = 112, 60
+        col = WARN if self.nova_no and (fc // 3) % 2 else \
+            (WHITE if (fc // 6) % 2 else SHIELDC) if lleno else SHIP1
+        pyxel.rectb(nx, 19, nw, 8, col)
+        pyxel.rect(nx + 1, 20, (nw - 2) * e.carga // NOVA_CARGA, 6,
+                   SHIELDC if lleno else SHIP1)
+        text(nx + 22, 20, "NOVA", BG if lleno else TXT)
         # el reloj también como barra, a todo lo ancho bajo el panel
         pyxel.rect(0, HUD - 2, W, 2, SHADOW)
         pyxel.rect(0, HUD - 2, int(W * e.time / TIME), 2,
@@ -1493,10 +1607,10 @@ class Game:
             game_id="asteroides", title="ASTEROIDES",
             subtitle="90 segundos de deriva",
             howto=(["las flechas giran · empuje y freno",
-                    "auto-fuego prendido: dispara solo"]
+                    "dispara solo · los cristales cargan la nova"]
                    if touch else
                    ["izq/der giran · arriba empuja · abajo frena",
-                    "espacio dispara (mantén) · c auto-fuego"]) +
+                    "espacio dispara · x suelta la nova · c auto-fuego"]) +
                   ["limpia cada oleada · ojo con minas y cometas",
                    "roturas seguidas hacen combo · caza la dorada"],
             width=W, height=H, palette=PAL, scale=2, scoring=True,

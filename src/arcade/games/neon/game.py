@@ -34,7 +34,7 @@ import math
 
 import pyxel
 
-from pixelkit import fx, web
+from pixelkit import fx, sonido, web
 from pixelkit.arcade import Cabinet, UIColors
 from pixelkit.pxtext import text
 
@@ -172,6 +172,14 @@ class BigText:
         pyxel.blt(x, y, 2, 0, v, w, 10, 0, scale=scale)
 
 
+SON = {"pop": "rompe", "graze": "roce", "hit": "dano", "respawn": "vuelo",
+       "bomb": "megaboom", "power": "poder", "pmax": "moneda", "bomb_gain": "vida",
+       "bomb_full": "moneda", "squad": "grande", "boss_in": "alerta",
+       "peligro": "alerta", "phase": "boom", "boss_kill": "boom",
+       "boss_boom": "rompe", "boss_dead": "megaboom", "flee": "pierde",
+       "results": "fase"}
+
+
 class World:
     def __init__(self):
         self.spr = art.bake_all()
@@ -205,6 +213,13 @@ class World:
     @property
     def score(self):
         return self.g.score
+
+    @property
+    def intensidad(self):
+        g = self.g
+        if g.sec == SEC_BOSS:
+            return 3
+        return 2 if g.boss is not None or g.sec == SEC_WARN else 1
 
     # --- input -----------------------------------------------------------------
     def _input(self):
@@ -365,6 +380,13 @@ class World:
         k = ev[0]
         g = self.g
         f = self.fx
+        if k == "kill":
+            big = ev[3] in (TURRET, CARRIER)
+            sonido.son("boom" if big else "rompe", 1.0 if big else 1.2)
+        elif k == "crys":                 # el tono sigue a la cadena
+            sonido.son("nota", sonido.escala(g.mult()))
+        else:
+            sonido.eventos(SON, ev)
         if k == "spark":
             f.burst(ev[1], ev[2], (WHITE, CYAN, CYAN_D), n=2, speed=1.2, life=7,
                     spread=1.6, angle=-math.pi / 2)

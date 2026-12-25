@@ -7,12 +7,12 @@ year     = 2026
 width    = 240
 height   = 360
 blurb    = "oleadas de piedra, minas que estallan en cadena, cometas y una tormenta final"
-controls = "izq/der giran · arriba empuja · abajo frena · espacio dispara (mantén) · c auto-fuego"
+controls = "izq/der giran · arriba empuja · abajo frena · espacio dispara (mantén) · x nova · c auto-fuego"
 
 # controles táctiles (celular): los dibuja index.html bajo la pantalla.
 # en el celular el auto-fuego arranca prendido: ◀ ▶ con un pulgar, empuje y
-# freno con el otro. "auto" lo apaga o lo prende.
+# freno con el otro, y la nova cuando está cargada.
 [game.touch]
 pad     = "lr"                  # izq/der giran la nave
-buttons = [["fuego", "space"], ["empuje", "up"], ["freno", "down"], ["auto", "c"]]
-hint    = "auto-fuego prendido: gira y empuja · auto lo apaga"
+buttons = [["empuje", "up"], ["nova", "x"], ["freno", "down"]]
+hint    = "dispara solo · junta cristales y suelta la nova"

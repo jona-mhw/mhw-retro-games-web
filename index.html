@@ -13,6 +13,7 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="apple-touch-icon" href="icon-192.png">
   <script src="https://cdn.jsdelivr.net/gh/kitao/pyxel@v2.9.9/wasm/pyxel.js"></script>
+  <script src="sonido.js"></script>
   <style>
     :root {
       --bg: #0B0A16; --panel: #161228; --sel: #241B44; --line: #3A2C63;
@@ -42,6 +43,12 @@
       border: 1px solid var(--line); background: var(--bg); color: var(--txt);
       font: 600 13px var(--mono);
     }
+    #bar #snd { font-size: 16px; padding: 0; color: var(--acc); }
+    #bar #snd.off { color: var(--dim); }
+    /* en el computador no hay barra: queda sólo el botón del sonido */
+    body:not(.touch) #bar { display: flex; position: fixed; right: 8px; top: 8px; z-index: 5;
+                            height: auto; padding: 0; background: none; border: 0; }
+    body:not(.touch) #bar > :not(#snd) { display: none; }
     #bar button.on { background: var(--sel); border-color: var(--acc); }
 
     /* la pantalla de pyxel: pyxel.css la quiere a página completa, acá vive
@@ -142,6 +149,7 @@
   <div id="bar">
     <button id="back" data-key="esc">◀ volver</button>
     <div class="title">MHW · RETRO</div>
+    <button id="snd">♫</button>
     <button id="fs" aria-label="pantalla completa">⛶</button>
   </div>
   <div id="pyxel-screen"></div>
@@ -396,6 +404,7 @@
     // no se vuelve a bajar. si algo falla, se recarga como siempre.
     function relaunch() {
       releaseAll();
+      mhwMotor(-1);
       const game = new URLSearchParams(location.search).get("game");
       document.getElementById("boot-msg").textContent = game ? "insertando cartucho: " + game + "…" : "volviendo al menú…";
       document.getElementById("boot").classList.remove("gone");
@@ -428,6 +437,10 @@
       wasPortrait = nowPortrait;
     }, 250));
 
+    // el sonido: el botón de la barra, o la tecla M
+    document.getElementById("snd").addEventListener("click", e => { mhwSonModo(); e.currentTarget.blur(); });
+    window.addEventListener("keydown", e => { if (e.code === "KeyM" && !e.repeat) mhwSonModo(); });
+
     holdButton(document.getElementById("back"), "esc");
     const fs = document.getElementById("fs");
     const root = document.documentElement;
@@ -442,8 +455,9 @@
     });
     layout();
 
-    // pyxel web pide un clic antes de arrancar (por el audio). el cabinet no
-    // tiene sonido, así que el "click to start" se salta solo.
+    // pyxel web pide un clic antes de arrancar, por su propio audio. el sonido
+    // del cabinet no pasa por ahí (sonido.js, que despierta con el primer
+    // toque), así que el "click to start" se salta solo.
     const autoStart = setInterval(() => {
       const ctx = window.pyxelContext;
       if (ctx && ctx.resolveInput) { ctx.resolveInput(); clearInterval(autoStart); }

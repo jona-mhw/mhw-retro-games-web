@@ -5,7 +5,6 @@
 title    = "Neón"
 author   = "Jona"
 year     = 2026
-badge    = "nuevo"          # cartel que titila en el menú
 width    = 180
 height   = 320
 blurb    = "shmup vertical: oleadas, roces que pagan, un mini-jefe y un jefe final que trae su propio sol"
