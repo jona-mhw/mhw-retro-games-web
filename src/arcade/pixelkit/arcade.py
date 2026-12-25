@@ -22,7 +22,7 @@ score (int). nada de manejar ESC ni título: de eso se encarga el Cabinet.
 """
 import pyxel
 
-from pixelkit import config, crt, scores, sonido, web
+from pixelkit import config, crt, mando, scores, sonido, web
 from pixelkit.pxtext import big_ctext, big_width, ctext, text
 
 TITLE, PLAY, OVER, INITIALS, ATTRACT, READY, PAUSE = range(7)
@@ -95,7 +95,7 @@ class Cabinet:
         self.id = game_id
         self.title = title
         self.subtitle = subtitle
-        self.howto = howto
+        self._howto = howto
         self.w, self.h = width, height
         self.palette = palette
         self.ui = ui
@@ -103,6 +103,16 @@ class Cabinet:
         self.scale = scale
         self.scoring = scoring
         self._shade = None        # tabla color -> su sombra, para el velo
+
+    @property
+    def howto(self):
+        """cómo se juega. con un mando en la mano, primero sus botones."""
+        ayuda = mando.AYUDA.get(self.id) if mando.activo() else None
+        if not ayuda:
+            return self._howto
+        return [ayuda] + [s.replace("(espacio", "(R2").replace("(x)", "(R2)")
+                          for s in self._howto[1:]
+                          if not any(p in s for p in ("teclado", "espacio dispara", "desliza"))]
 
     # --- ciclo -----------------------------------------------------------
     def run(self):
@@ -525,6 +535,8 @@ def spaced(s):
 
 def _t(touch, keys):
     """el texto que corresponde: el de tocar en el celular, el de teclas si no."""
+    if mando.activo():
+        return mando.texto(keys)
     return touch if web.is_touch() else keys
 
 

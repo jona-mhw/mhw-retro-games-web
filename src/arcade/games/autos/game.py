@@ -51,7 +51,7 @@ from games.autos.art import (ACCENT, ASPHALT, BG, BILL, BILL0, BILL2, CAR0,
                              PANEL3, PED1, PED2, PED3, PED4, SHADOW, SIDE,
                              SKID, SKIN, SMOKE1, SMOKE2, SPARK1, SPARK2,
                              SPARK3, TRUNK, TXT, WATER, WHITE, WINLIT)
-from pixelkit import fx, sonido, web
+from pixelkit import fx, mando, sonido, web
 from pixelkit.arcade import Cabinet, UIColors
 from pixelkit.pxtext import big_ctext, big_text, big_width, ctext, text
 
@@ -1188,6 +1188,9 @@ class World:
             thr = (1 if up else 0) - (1 if down else 0)
         st = (1 if pyxel.btn(pyxel.KEY_RIGHT) or pyxel.btn(pyxel.KEY_D) else 0) \
             - (1 if pyxel.btn(pyxel.KEY_LEFT) or pyxel.btn(pyxel.KEY_A) else 0)
+        p = mando.palanca()              # el stick dobla de a poco, no todo o nada
+        if p and abs(p[0]) > 0.02:
+            st = p[0]
         return thr, st
 
     @property
@@ -2051,7 +2054,8 @@ class AutosCabinet(Cabinet):
             icon(("star", k), cx - 28 + i * 14, y + 6 * s + 32)
         # el llamado a jugar
         py = 142
-        call = "toca para jugar" if web.is_touch() else "enter para jugar"
+        call = "✕ para jugar" if mando.activo() else "toca para jugar" if web.is_touch() \
+            else "enter para jugar"
         lit = self._blink(24)
         pw = big_width(call, 1) + 22
         pyxel.rect(cx - pw / 2 - 1, py - 6, pw + 2, 17, OUTLINE)

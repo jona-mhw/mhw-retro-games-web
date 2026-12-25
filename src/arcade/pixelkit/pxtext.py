@@ -19,6 +19,12 @@ _MIDDOT = "·"     # punto medio: tampoco está en la fuente, lo dibujamos suelt
 _GLYPHS = {
     "¡": (".X.", "...", ".X.", ".X.", ".X."),
     "¿": (".X.", "...", ".X.", "X..", ".XX"),
+    # los botones del mando, y la cruceta hacia arriba
+    "✕": ("X.X", "X.X", ".X.", "X.X", "X.X"),
+    "○": (".X.", "X.X", "X.X", "X.X", ".X."),
+    "□": ("...", "XXX", "X.X", "XXX", "..."),
+    "△": ("...", ".X.", ".X.", "X.X", "XXX"),
+    "▲": ("...", ".X.", "XXX", "XXX", "..."),
 }
 
 

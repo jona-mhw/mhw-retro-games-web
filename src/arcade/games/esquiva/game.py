@@ -36,7 +36,7 @@ import random
 
 import pyxel
 
-from pixelkit import sonido, fx, scores, web
+from pixelkit import fx, mando, scores, sonido, web
 from pixelkit.arcade import Cabinet, UIColors
 from pixelkit.pxtext import big_ctext, big_text, big_width, ctext, text
 
@@ -1612,7 +1612,8 @@ class EsquivaCabinet(Cabinet):
         bank, u, v, sw, sh = art.SPR["nave"]
         pyxel.blt(cx - sw // 2, ny + 7, bank, u, v, sw, sh, 0, scale=2)
         # el llamado
-        call = "toca para jugar" if web.is_touch() else "enter para jugar"
+        call = "✕ para jugar" if mando.activo() else "toca para jugar" if web.is_touch() \
+            else "enter para jugar"
         lit = self._blink(24)
         pw = len(call) * 4 + 18
         pyxel.rect(cx - pw // 2, 132, pw, 15, ACCENT if lit else OUT)

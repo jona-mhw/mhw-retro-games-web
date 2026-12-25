@@ -42,7 +42,7 @@ import random
 
 import pyxel
 
-from pixelkit import scores, sonido, web
+from pixelkit import mando, scores, sonido, web
 from pixelkit.arcade import Cabinet, UIColors
 from pixelkit.pxtext import big_ctext, big_text, big_width, ctext, text
 
@@ -1205,7 +1205,8 @@ class CruzarCabinet(Cabinet):
         bicho(cx - 7, int(90 - hop), 14, 14, (PL3, PL2, PL1, PL0), (0, -1),
               pies=hop < 1)
         # el llamado
-        call = "toca para jugar" if web.is_touch() else "enter para jugar"
+        call = "✕ para jugar" if mando.activo() else "toca para jugar" if web.is_touch() \
+            else "enter para jugar"
         lit = self._blink(24)
         pw = len(call) * 4 + 18
         pyxel.rect(cx - pw // 2, 120, pw, 15, GOLD if lit else OUT)

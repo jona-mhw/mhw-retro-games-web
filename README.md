@@ -67,9 +67,17 @@ nombre con `pixelkit/sonido.py`.
 - cambiar de juego **no recarga la página**: pyxel se reinicia con el cartucho nuevo.
 
 en el computador no aparecen los controles: teclado (flechas o wasd, enter,
-espacio, esc) o un gamepad. **récords y config** se guardan en el navegador.
+espacio, esc) o un DualSense u otro mando. **récords y config** se guardan en el navegador.
 
 atajos directos a un juego: `?game=powder`, `?game=pong`, `?game=autos`, etc.
+
+**con DualSense** (cable o bluetooth): aprieta cualquier botón y ya se juega, con
+vibración. el botón «activar gatillos», arriba a la derecha, suma gatillos
+adaptativos y luz (chrome pide elegir el mando una vez por sitio). ese mismo
+botón después cambia la fuerza: fuerte, suave o sin vibrar. ✕ elige, ○ vuelve,
+options pausa, create cambia el sonido; cada título muestra sus controles. la
+vibración es la compatible, no la háptica por audio de ps5. todo vive en
+`mando.js` y se prueba con `node tools/prueba_mando.cjs`.
 
 ## cómo está armado
 
@@ -80,7 +88,7 @@ sonido.js           los efectos y las canciones
 src/arcade/
   main.py           el arranque web: sin parámetros abre el menú, ?game=<id> bootea ese juego
   pixelkit/web.py   lo que cambia en el navegador: navegar en vez de lanzar procesos,
-                    localStorage en vez de json en disco, gamepad virtual como teclado
+                    localStorage en vez de json en disco, mando físico como teclado (mando.js)
   pixelkit/, games/ los juegos, cada uno con sus pruebas (no van al paquete). cada game.toml
                     declara sus controles táctiles en [game.touch]
 tools/build.py      reempaqueta src/arcade -> arcade.pyxapp (no necesita pyxel)

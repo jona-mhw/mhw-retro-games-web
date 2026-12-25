@@ -23,7 +23,7 @@ import sys
 
 import pyxel
 
-from pixelkit import config, crt, scores, sonido, web
+from pixelkit import config, crt, mando, scores, sonido, web
 from pixelkit.pxtext import CW, big_ctext, big_text, ctext, text
 from pixelkit.registry import discover_games
 
@@ -475,7 +475,9 @@ class MenuApp:
         g = m.games[m.cursor]
         cols = (W - 2 * MARGIN) // CW
         body = wrap(g.blurb, cols)[:4 if PORTRAIT else 2]
-        if web.is_touch():
+        if mando.activo() and g.id in mando.AYUDA:
+            body.append(mando.AYUDA[g.id])
+        elif web.is_touch():
             if g.touch.get("hint"):
                 body += wrap(g.touch["hint"], cols)[:1]
         elif g.controls:
@@ -561,6 +563,8 @@ class MenuApp:
 
 def _t(touch, keys):
     """el texto de tocar en el celular, el de teclas si no."""
+    if mando.activo():
+        return mando.texto(keys)
     return touch if web.is_touch() else keys
 
 

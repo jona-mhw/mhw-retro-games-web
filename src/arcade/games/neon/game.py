@@ -34,7 +34,7 @@ import math
 
 import pyxel
 
-from pixelkit import fx, sonido, web
+from pixelkit import fx, mando, sonido, web
 from pixelkit.arcade import Cabinet, UIColors
 from pixelkit.pxtext import text
 
@@ -991,7 +991,8 @@ class World:
             text(W - 18 - len(s) * 4, y0 + h - 12, s,
                  YELLOW if (t // 6) % 2 else WHITE)
         if t >= RESULTS_SKIP and not self._over and (t // 20) % 2:
-            hint = "toca para seguir" if web.is_touch() else "enter para seguir"
+            hint = "✕ para seguir" if mando.activo() else "toca para seguir" if web.is_touch() \
+            else "enter para seguir"
             csay(W / 2, y0 + h + 6, hint, DIM)
 
 
@@ -1062,7 +1063,8 @@ class NeonCabinet(Cabinet):
         if not (k in (0, 1, 2, 7, 8) or 12 <= k < 14):
             pyxel.blt(lx, y, 2, 0, 240, w, 9, 0, scale=sc)
         if self._blink(24):
-            go = "toca para jugar" if web.is_touch() else "enter para jugar"
+            go = "✕ para jugar" if mando.activo() else "toca para jugar" if web.is_touch() \
+            else "enter para jugar"
             pyxel.rect(cx - len(go) * 2 - 6, 116, len(go) * 4 + 11, 11, SHADOW)
             pyxel.rectb(cx - len(go) * 2 - 6, 116, len(go) * 4 + 11, 11, MAGENTA)
             csay(cx, 119, go, WHITE)

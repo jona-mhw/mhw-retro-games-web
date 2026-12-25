@@ -9,8 +9,6 @@ import runpy
 from pixelkit import web
 from pixelkit.registry import discover_games
 
-web.install_gamepad()
-
 by_id = {g.id: g for g in discover_games()}
 game = by_id.get(web.current_game() or "")
 

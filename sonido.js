@@ -136,6 +136,7 @@
   const VIBRA = { dano: 60, boom: 25, megaboom: [40, 30, 80], smash: 30, grande: 35, cae: 10, golpe: 8, rayo: 30 };
 
   window.mhwSon = (nombre, tono = 1) => {
+    if (window.mhwMando) mhwMando.toque(nombre);        // se siente aunque el sonido esté apagado
     if (VIBRA[nombre] && navigator.vibrate && modo !== "nada") navigator.vibrate(VIBRA[nombre]);
     if (!ctx || ctx.state !== "running" || modo === "nada" || !FX[nombre]) return;
     const ms = performance.now();
@@ -148,6 +149,7 @@
   // --- el motor de un auto (y la sirena): un sonido continuo con perilla ----
   let motor = null;
   window.mhwMotor = (rev, derrape, sirena) => {        // rev 0..1; < 0 lo apaga
+    if (window.mhwMando) mhwMando.motor(rev, derrape, sirena);
     // apagar vale siempre: al volver de otra app el audio aún está despertando
     if (!ctx || (rev >= 0 && ctx.state !== "running")) return;
     if (rev < 0) {

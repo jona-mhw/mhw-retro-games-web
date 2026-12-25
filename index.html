@@ -14,6 +14,7 @@
   <link rel="apple-touch-icon" href="icon-192.png">
   <script src="https://cdn.jsdelivr.net/gh/kitao/pyxel@v2.9.9/wasm/pyxel.js"></script>
   <script src="sonido.js"></script>
+  <script src="mando.js"></script>
   <style>
     :root {
       --bg: #0B0A16; --panel: #161228; --sel: #241B44; --line: #3A2C63;
@@ -48,7 +49,21 @@
     /* en el computador no hay barra: queda sólo el botón del sonido */
     body:not(.touch) #bar { display: flex; position: fixed; right: 8px; top: 8px; z-index: 5;
                             height: auto; padding: 0; background: none; border: 0; }
-    body:not(.touch) #bar > :not(#snd) { display: none; }
+    body:not(.touch) #bar > :not(#snd):not(#mnd) { display: none; }
+    #bar #mnd { font-size: 11px; color: var(--dim); }
+    #bar #mnd.on { color: var(--acc); }
+    #bar #mnd[hidden] { display: none; }
+    #aviso-mando {
+      position: fixed; left: 50%; bottom: 14px; transform: translate(-50%, 80px); z-index: 20;
+      padding: 9px 14px; border-radius: 8px; border: 1px solid var(--acc); background: var(--panel);
+      color: var(--txt); font-size: 12px; transition: transform .2s; pointer-events: none;
+    }
+    #aviso-mando.ver { transform: translate(-50%, 0); }
+    #mira {
+      position: fixed; left: -8px; top: -8px; width: 14px; height: 14px; border-radius: 50%; z-index: 4;
+      border: 1px solid #fff; box-shadow: 0 0 0 1px #000; pointer-events: none;
+    }
+    #mira[hidden] { display: none; }
     #bar button.on { background: var(--sel); border-color: var(--acc); }
 
     /* la pantalla de pyxel: pyxel.css la quiere a página completa, acá vive
@@ -149,6 +164,7 @@
   <div id="bar">
     <button id="back" data-key="esc">◀ volver</button>
     <div class="title">MHW · RETRO</div>
+    <button id="mnd" hidden></button>
     <button id="snd">♫</button>
     <button id="fs" aria-label="pantalla completa">⛶</button>
   </div>
@@ -208,6 +224,7 @@
     }
 
     function releaseAll() {
+      mhwMando.soltar();
       for (const name in held) { if (held[name]) { held[name] = 0; sendKey(name, false); } }
       document.querySelectorAll(".down").forEach(e => e.classList.remove("down"));
     }
@@ -280,7 +297,7 @@
     // pixelkit.web.drag() lo pide. es movimiento relativo: no importa dónde
     // se apoye el dedo, importa cuánto se mueve.
     let dragAcc = [0, 0];
-    window.mhwDrag = () => { const r = dragAcc; dragAcc = [0, 0]; return r[0].toFixed(2) + "," + r[1].toFixed(2); };
+    window.mhwDrag = () => { const r = dragAcc; dragAcc = [0, 0]; const m = mhwMando.deriva(); return (r[0] + m[0]).toFixed(2) + "," + (r[1] + m[1]).toFixed(2); };
     function makeTrackpad() {
       const el = document.createElement("div");
       el.className = "trackpad";
@@ -372,6 +389,7 @@
       const spec = JSON.parse(json);
       screenSize = { w: spec.w, h: spec.h };
       releaseAll();
+      mhwMando.escena(spec.scene);
       const left = document.getElementById("left"), right = document.getElementById("right");
       left.replaceChildren();
       right.replaceChildren();
@@ -405,6 +423,7 @@
     function relaunch() {
       releaseAll();
       mhwMotor(-1);
+      mhwMando.callar();
       const game = new URLSearchParams(location.search).get("game");
       document.getElementById("boot-msg").textContent = game ? "insertando cartucho: " + game + "…" : "volviendo al menú…";
       document.getElementById("boot").classList.remove("gone");

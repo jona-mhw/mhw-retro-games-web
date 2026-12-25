@@ -20,7 +20,7 @@ import random
 
 import pyxel
 
-from pixelkit import fx, sonido
+from pixelkit import fx, mando, sonido
 from pixelkit.arcade import Cabinet, UIColors
 from pixelkit.pxtext import big_ctext, big_text, big_width, ctext, text
 
@@ -366,6 +366,13 @@ class World:
         self.f += 1
         for ev in t.step(self.aprieta()):
             self._efecto(ev)
+        if t.ancla is not None:          # la cuerda tira más mientras más rápido giras
+            v = min(1.0, abs(t.giro) / (GIRO_V * 1.5))
+            mando.cuerda(v)
+            mando.fondo(0.06 + 0.2 * v)
+        cerca = t.marea - t.y
+        if cerca < 90 and self.f % 40 < 6 and not t.over:     # la marea late en las manos
+            mando.fondo(0.0, 0.2 + 0.4 * (1 - max(0, cerca) / 90))
         self.cola.append((t.x, t.y))
         if len(self.cola) > 16:
             self.cola.pop(0)

@@ -14,8 +14,8 @@ procesos ni disco que sobreviva a un reload, así que:
   cuál mostrar: "nav" (cruceta + OK, para título, récords e iniciales) o
   "play" (los del juego). los botones aprietan teclas de verdad, así que los
   juegos no se enteran de que hay un dedo.
-- **un gamepad físico cuenta como teclado**: se envuelven btn/btnp para que la
-  cruceta valga por flechas y los botones por las teclas que usa cada juego.
+- **un mando físico aprieta teclas de verdad**, igual que los botones táctiles:
+  lo lee mando.js, con un mapa por juego (y su vibración, gatillos y luz).
 
 fuera del navegador (ACTIVE False) todo esto no hace nada.
 """
@@ -181,38 +181,3 @@ def drag():
         return (float(dx), float(dy))
     except Exception:
         return (0.0, 0.0)
-
-
-# --- gamepad -> teclado ---------------------------------------------------
-# A confirma y dispara (espacio y enter valen para eso en todos lados), B y X
-# son las teclas secundarias (guardar/ítem en bloques, disparo alterno en
-# asteroides), START confirma y BACK es el esc.
-_PAD = {
-    pyxel.KEY_UP: (pyxel.GAMEPAD1_BUTTON_DPAD_UP,),
-    pyxel.KEY_DOWN: (pyxel.GAMEPAD1_BUTTON_DPAD_DOWN,),
-    pyxel.KEY_LEFT: (pyxel.GAMEPAD1_BUTTON_DPAD_LEFT,),
-    pyxel.KEY_RIGHT: (pyxel.GAMEPAD1_BUTTON_DPAD_RIGHT,),
-    pyxel.KEY_SPACE: (pyxel.GAMEPAD1_BUTTON_A,),
-    pyxel.KEY_RETURN: (pyxel.GAMEPAD1_BUTTON_A, pyxel.GAMEPAD1_BUTTON_START),
-    pyxel.KEY_X: (pyxel.GAMEPAD1_BUTTON_B,),
-    pyxel.KEY_C: (pyxel.GAMEPAD1_BUTTON_X,),
-    pyxel.KEY_Z: (pyxel.GAMEPAD1_BUTTON_Y,),
-    pyxel.KEY_ESCAPE: (pyxel.GAMEPAD1_BUTTON_BACK,),
-}
-
-
-def _wrap(fn):
-    def wrapped(key, *args, **kwargs):
-        if fn(key, *args, **kwargs):
-            return True
-        return any(fn(b, *args, **kwargs) for b in _PAD.get(key, ()))
-    return wrapped
-
-
-def install_gamepad():
-    """envuelve btn/btnp una sola vez. llamar antes de que corra el juego."""
-    if getattr(pyxel, "_mhw_pad", False):
-        return
-    pyxel.btn = _wrap(pyxel.btn)
-    pyxel.btnp = _wrap(pyxel.btnp)
-    pyxel._mhw_pad = True

@@ -19,7 +19,7 @@ import random
 
 import pyxel
 
-from pixelkit import fx, sonido, web
+from pixelkit import fx, mando, sonido, web
 from pixelkit.arcade import Cabinet, UIColors
 from pixelkit.pxtext import big_ctext, big_text, big_width, ctext, text
 
@@ -422,6 +422,15 @@ class World:
                 if self.tenso > 0.2:
                     m.tirar(self.ang, ev)
                 self.tenso = 0.0
+        p = mando.palanca()
+        if p and self.mano is None:
+            x, y = p[0], p[1]
+            if math.hypot(x, y) > 0.55 and not 0.0 < y < 0.35:
+                # hacia arriba apunta derecho; hacia abajo es una honda
+                meta = math.atan2(abs(y), x if y <= 0 else -x)
+                meta = max(ANG_MIN, min(math.pi - ANG_MIN, meta))
+                self.ang += (meta - self.ang) * 0.22
+            self.tenso = p[2]
         giro = (1 if pyxel.btn(pyxel.KEY_LEFT) or pyxel.btn(pyxel.KEY_A) else 0) \
             - (1 if pyxel.btn(pyxel.KEY_RIGHT) or pyxel.btn(pyxel.KEY_D) else 0)
         if giro:                                  # parte fino y después acelera
