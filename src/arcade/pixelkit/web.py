@@ -34,6 +34,8 @@ if ACTIVE:
 NAV = {"pad": "4", "buttons": [["OK", "enter"]],
        "hint": "toca la pantalla o OK para seguir"}
 MENU = dict(NAV, hint="toca un juego para ver su ficha, otra vez para jugar")
+OVER = dict(NAV, buttons=[["otra", "enter"]], hint="toca para otra partida · volver sale al título")
+INITIALS = dict(NAV, hint="▲ ▼ cambian la letra · OK la confirma")
 PAUSE = dict(NAV, hint="OK sigue · volver sale al título")
 # si un juego no declara [game.touch], cruceta + acción
 DEFAULT_PLAY = {"pad": "4", "buttons": [["acción", "space"]]}
@@ -110,7 +112,8 @@ def touch(scene):
     """muestra los controles de "menu", "nav" o "play". fuera de la web, nada."""
     if not ACTIVE:
         return
-    spec = dict({"menu": MENU, "nav": NAV, "pause": PAUSE}.get(scene, _play))
+    spec = dict({"menu": MENU, "nav": NAV, "pause": PAUSE, "over": OVER,
+                 "initials": INITIALS}.get(scene, _play))
     spec.update(_screen, scene=scene)
     try:
         if is_touch():

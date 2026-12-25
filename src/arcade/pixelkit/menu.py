@@ -23,7 +23,7 @@ import sys
 
 import pyxel
 
-from pixelkit import config, crt, scores, web
+from pixelkit import config, crt, scores, sonido, web
 from pixelkit.pxtext import CW, big_ctext, big_text, ctext, text
 from pixelkit.registry import discover_games
 
@@ -212,6 +212,7 @@ class MenuApp:
         pyxel.colors[:] = MENU_PAL
         pyxel.mouse(True)
         config.apply(self.cfg)             # arranca con lo guardado
+        sonido.musica("menu", 0)
         web.touch("menu")
         pyxel.run(self.update, self.draw)
         return self.result
@@ -270,6 +271,7 @@ class MenuApp:
 
     def update(self):
         m = self.model
+        antes = (m.cursor, m.view)
         if pyxel.btnp(pyxel.KEY_UP) or pyxel.btnp(pyxel.KEY_W):
             m.move(-1)
         if pyxel.btnp(pyxel.KEY_DOWN) or pyxel.btnp(pyxel.KEY_S):
@@ -305,12 +307,15 @@ class MenuApp:
         if confirm:
             r = m.select()
             if r and r[0] == "launch":
+                sonido.son("elegir")
                 self._finish(r[1])
             elif r and r[0] == "config-changed":
                 self._commit_config()
         if pyxel.btnp(pyxel.KEY_ESCAPE) or pyxel.btnp(pyxel.MOUSE_BUTTON_RIGHT):
             if m.back() == "quit":
                 self._finish("__quit__")
+        if (m.cursor, m.view) != antes:
+            sonido.son("mover", 1.0 + 0.04 * (m.cursor % 8))
 
     # --- dibujo ----------------------------------------------------------
     def draw(self):

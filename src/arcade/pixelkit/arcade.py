@@ -22,12 +22,13 @@ score (int). nada de manejar ESC ni título: de eso se encarga el Cabinet.
 """
 import pyxel
 
-from pixelkit import config, crt, scores, web
+from pixelkit import config, crt, scores, sonido, web
 from pixelkit.pxtext import big_ctext, big_width, ctext, text
 
 TITLE, PLAY, OVER, INITIALS, ATTRACT, READY, PAUSE = range(7)
 IDLE_TO_ATTRACT = 240                       # 4 s a 60 fps
 COUNT_STEP = 34      # frames de cada número de la cuenta regresiva (3, 2, 1)
+OVER_WAIT = 36       # cuánto se queda el fin de partida antes de aceptar un toque
 GO_FRAMES = 36       # el "¡YA!" se queda encima mientras el juego ya corre
 ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 "
 _WAKE = (pyxel.KEY_RETURN, pyxel.KEY_SPACE, pyxel.KEY_UP, pyxel.KEY_DOWN,
@@ -114,30 +115,36 @@ class Cabinet:
         self.record = False
         self.initials = None
         self.last_ini = "AAA"
+        sonido.musica(self.id, 0, baja=True)
         web.touch("nav")
         pyxel.run(self.update, self.draw)
 
-    def _start(self):
+    def _start(self, cuenta=3):
         """partida nueva: el mundo se arma ya (se ve detrás de la cuenta) pero
         no corre hasta el ¡YA!. así nadie arranca perdiendo medio segundo."""
         self.world = self.make_world()
-        self._ready(3)
+        self._ready(cuenta)
+        sonido.musica(self.id, 0)
         web.touch("play")
 
     def _ready(self, n):
         """cuenta regresiva desde n (3 al empezar, 1 al volver de la pausa)."""
         self.scene = READY
-        self.anim = (3 - n) * COUNT_STEP
+        self.anim = (3 - n) * COUNT_STEP - 1     # -1: que el primer número suene
         self.go = 0
 
     def _pause(self):
         self.scene = PAUSE
         self.anim = 0
+        sonido.motor(-1)
+        sonido.musica(self.id, 0, baja=True)
+        sonido.son("pausa")
         web.touch("pause")
 
     def _to_title(self):
         self.scene = TITLE
         self.idle = 0
+        sonido.musica(self.id, 0, baja=True)
         web.touch("nav")
 
     def update(self):
@@ -166,7 +173,10 @@ class Cabinet:
             self._upd_pause()
 
     def _upd_ready(self):
+        if self.anim % COUNT_STEP == 0 and self.anim < 3 * COUNT_STEP:
+            sonido.son("cuenta")
         if self.anim >= 3 * COUNT_STEP:
+            sonido.son("ya")
             self.scene = PLAY
             self.go = GO_FRAMES
 
@@ -176,6 +186,7 @@ class Cabinet:
         if pyxel.btnp(pyxel.KEY_RETURN) or pyxel.btnp(pyxel.KEY_SPACE) \
                 or pyxel.btnp(pyxel.KEY_P) or pyxel.btnp(pyxel.MOUSE_BUTTON_LEFT):
             self._ready(1)
+            sonido.musica(self.id, 0)
             web.touch("play")
 
     def _upd_title(self):
@@ -185,6 +196,7 @@ class Cabinet:
             self.idle += 1
         if pyxel.btnp(pyxel.KEY_RETURN) or pyxel.btnp(pyxel.KEY_SPACE) \
                 or pyxel.btnp(pyxel.MOUSE_BUTTON_LEFT):
+            sonido.son("elegir")
             self._start()
         elif self.idle >= IDLE_TO_ATTRACT:
             self.scene = ATTRACT
@@ -196,24 +208,38 @@ class Cabinet:
             self._pause()
             return
         self.go = max(0, self.go - 1)
+        # el congelado de impacto (fx.parar): se detiene el mundo, no las
+        # chispas. si aprietas algo se corta, para no comerse un toque.
+        fx = getattr(self.world, "fx", None)
+        if getattr(fx, "parada", 0) and not _woke():
+            fx.parada -= 1
+            fx.update()
+            return
         self.world.update()
+        sonido.nivel(getattr(self.world, "intensidad", 0))
         if getattr(self.world, "over", False):
             self.last_score = int(getattr(self.world, "score", 0))
             self.record = self.scoring and scores.qualifies(self.id, self.last_score)
+            self.mejor = scores.top(self.id, 1) if self.scoring else []
             self.scene = OVER
             self.anim = 0
-            web.touch("nav")
+            sonido.motor(-1)
+            sonido.musica(self.id, 0, baja=True)
+            sonido.son("record" if self.record else "fin")
+            web.touch("nav" if self.record else "over")
 
     def _upd_over(self):
-        if self.anim < 24:                       # un respiro antes de aceptar tecla
+        if self.anim < OVER_WAIT:                # el dedo venía apretando: un respiro
             return
         if pyxel.btnp(pyxel.KEY_RETURN) or pyxel.btnp(pyxel.KEY_SPACE) \
                 or pyxel.btnp(pyxel.MOUSE_BUTTON_LEFT):  # o tocar la pantalla
             if self.record:
                 self.initials = Initials(self.last_ini)
                 self.scene = INITIALS
-            else:
-                self._to_title()
+                web.touch("initials")
+            else:                                # la revancha: un solo toque
+                sonido.son("elegir")
+                self._start(1)
 
     def _upd_initials(self):
         self.initials.update()
@@ -340,7 +366,7 @@ class Cabinet:
     def _draw_over(self):
         u, cx = self.ui, self.w / 2
         self._veil()
-        bw, bh = min(self.w - 20, 200), 92
+        bw, bh = min(self.w - 20, 200), 92 if self.record else 104
         bx, by = int(cx - bw / 2), int(self.h / 2 - bh / 2)
         self._panel(bx, by, bw, bh, u.warn if self.record else u.accent)
         if self.record:
@@ -355,8 +381,12 @@ class Cabinet:
         if self.record:
             hint = _t("toca: tus iniciales", "enter para tus iniciales")
         else:
-            hint = _t("toca para seguir", "enter para seguir")
-        if self.anim >= 24:
+            hint = _t("toca: otra partida", "enter: otra partida · esc sale")
+            if self.mejor:           # cuánto faltó: es la excusa para la otra
+                b = self.mejor[0]
+                ctext(cx, by + 68, "récord %s %d" % (b["ini"], b["score"]), u.dim)
+                ctext(cx, by + 78, "te faltaron %d" % (b["score"] - self.last_score + 1), u.warn)
+        if self.anim >= OVER_WAIT:
             ctext(cx, by + bh - 13, hint, u.accent if self._blink(20) else u.dim)
 
     def _draw_initials(self):

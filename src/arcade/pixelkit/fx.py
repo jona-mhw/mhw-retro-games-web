@@ -55,6 +55,7 @@ class Fx:
         self.t = 0
         self.gravity = gravity
         self.max_parts = max_parts
+        self.parada = 0        # cuadros de congelado que quedan (ver parar)
         self.fl = 0            # frames que le quedan al destello
         self.fl0 = 1
         self.fl_col = 0
@@ -87,6 +88,12 @@ class Fx:
     def shake(self, mag):
         """sacude la pantalla. se queda con el golpe más fuerte pendiente."""
         self.mag = max(self.mag, float(mag))
+
+    def parar(self, frames):
+        """congela la partida unos cuadros: es lo que hace que un golpe pese.
+        lo aplica el Cabinet, que deja de avanzar el mundo pero no las chispas.
+        la lógica no se entera, así que ni el reloj ni las pruebas cambian."""
+        self.parada = max(self.parada, int(frames))
 
     def destello(self, col, frames=FLASH_FRAMES):
         """tiñe la pantalla un instante. corto a propósito, ver `flash()`."""

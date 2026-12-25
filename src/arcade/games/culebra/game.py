@@ -48,7 +48,7 @@ import random
 
 import pyxel
 
-from pixelkit import fx
+from pixelkit import sonido, fx
 from pixelkit.arcade import Cabinet, UIColors
 from pixelkit.pxtext import big_ctext, big_text, big_width, text
 
@@ -75,6 +75,14 @@ PORTALES_DESDE = 2               # y en que se abre el par de portales
 PORTAL_TTL = 14 * 60             # lo que dura un par antes de mudarse
 COMIDAS_NIVEL = 4                # cuántas comidas por nivel
 COLA_GIROS = 3                   # giros que se pueden dejar anotados
+
+# la muda: chocar ya no termina la partida mientras te quede piel. pierdes media
+# cola, la racha y algo de aire, y sigues desde ahí un momento como fantasma.
+MUDAS = 2                        # con las que arrancas
+MUDA_CADA = 3                    # cada tantos niveles vuelve una
+MUDA_GRACIA = 100
+MUDA_COSTO = 2 * 60              # lo que se lleva del hambre
+SENDERO = 5                      # bayas en fila que trae cada nivel
 
 FANTASMA, TIJERA = range(2)
 PODER_NOMBRE = {FANTASMA: "¡FANTASMA!", TIJERA: "¡TIJERA!"}
@@ -221,8 +229,11 @@ class Culebra:
     `frame()`.
     """
 
-    def __init__(self, cols=COLS, rows=ROWS, rng=None):
+    def __init__(self, cols=COLS, rows=ROWS, rng=None, mudas=0):
+        """`mudas`: las pieles de repuesto. con 0 es el snake de siempre: el
+        primer choque termina. el cabinet juega con MUDAS."""
         self.cols, self.rows = cols, rows
+        self.mudas0 = mudas
         self.rng = rng or random
         self.reset()
 
@@ -258,7 +269,12 @@ class Culebra:
         self.niv = 1
         self.t = 0
         self.porto = False
+        self.mudas = self.mudas0
+        self.perdon = False         # el paso de gracia antes de chocar
+        self.piel = []              # las celdas de la última muda (dibujo)
         self._place_apple()
+        if self.mudas0:
+            self._sendero()
 
     # --- la cola de giros -------------------------------------------------
     @property
@@ -385,6 +401,48 @@ class Culebra:
             return a
         return None
 
+    def _sendero(self):
+        """una fila de bayas cerca: algo que ir a buscar, y ritmo para la racha."""
+        libres = set(self._libres(margen=3))
+        for _ in range(40):
+            x, y = self.rng.randrange(self.cols), self.rng.randrange(self.rows)
+            dx, dy = self.rng.choice(((1, 0), (0, 1)))
+            fila = [(x + dx * i, y + dy * i) for i in range(SENDERO)]
+            if all(c in libres for c in fila):
+                self.bayas += fila
+                return
+
+    def _mudar(self):
+        """chocaste, pero tenías piel: dejas media cola y sales por donde haya
+        lugar. devuelve False si estás encerrado (ahí sí se acabó)."""
+        hx, hy = self.body[0]
+        cola = set(self.body[:max(3, len(self.body) // 2)])
+        def libre(d):
+            c = (hx + d[0], hy + d[1])
+            return 0 <= c[0] < self.cols and 0 <= c[1] < self.rows and \
+                c not in self.walls and c not in cola
+        def largo(d):                       # cuánto campo hay para ese lado
+            n, x, y = 0, hx + d[0], hy + d[1]
+            while 0 <= x < self.cols and 0 <= y < self.rows and (x, y) not in self.walls:
+                n, x, y = n + 1, x + d[0], y + d[1]
+            return n
+        ops = [d for d in DIRS if libre(d) and d != self.dir]
+        if not ops:
+            return False
+        self.mudas -= 1
+        n = max(3, len(self.body) // 2)
+        self.piel = self.body[n:] or self.body[-1:]
+        self.body = self.body[:n]
+        self.crecer = 0
+        self.dir = max(ops, key=largo)
+        self.cola_dir = []
+        self.racha = 0
+        self.turbo = 0
+        self.ghost = max(self.ghost, MUDA_GRACIA)
+        self.hambre = max(3 * 60, self.hambre - MUDA_COSTO) if self.hambre > 3 * 60 \
+            else self.hambre
+        return True
+
     def _ensuciar(self):
         """al subir de nivel caen dos bloques nuevos, lejos de la cabeza."""
         for _ in range(2):
@@ -434,8 +492,19 @@ class Culebra:
         fuera = not (0 <= nx < self.cols and 0 <= ny < self.rows)
         chocado = (nx, ny) in self.walls or ((nx, ny) in ocupado and not self.ghost)
         if fuera or chocado:
+            if self.mudas0:
+                # el perdón: un paso quieto contra la pared. si en ese rato
+                # doblas, no pasó nada — el dedo llega un pelo tarde y se siente
+                # injusto morir por eso
+                if not self.perdon:
+                    self.perdon = True
+                    return None
+                self.perdon = False
+                if self.mudas > 0 and self._mudar():
+                    return 'muda'
             self.dead = True
             return 'dead'
+        self.perdon = False
         self.body.insert(0, (nx, ny))
         if eating:
             self.ultimo = self._comer(self.mult(), MANZANA_AIRE)
@@ -612,6 +681,9 @@ class Culebra:
             if r == 'dead':
                 ev.append(("muerte", self.body[0][0], self.body[0][1]))
                 return ev
+            if r == 'muda':
+                ev.append(("muda", self.body[0][0], self.body[0][1], self.mudas))
+                return ev
             if r == 'eat':
                 ev.append(("manzana", self.body[0][0], self.body[0][1],
                            self.ultimo))
@@ -659,6 +731,10 @@ class Culebra:
                         v = self._comer(ARANA_VALE, 0)
                         self.aranas.remove(a)
                         ev.append(("arana_comida", hx, hy, v))
+                    elif self.mudas > 0 and self._mudar():
+                        self.aranas.remove(a)
+                        ev.append(("muda", hx, hy, self.mudas))
+                        return ev
                     else:
                         self.dead = True
                         ev.append(("picada", hx, hy))
@@ -667,6 +743,12 @@ class Culebra:
                 self.niv = self.level()
                 if self.niv >= MUROS_DESDE:
                     self._ensuciar()
+                if self.mudas0:
+                    if not self.frenesi:
+                        self._sendero()
+                    if self.niv % MUDA_CADA == 0 and self.mudas < self.mudas0:
+                        self.mudas += 1
+                        ev.append(("piel_nueva", hx, hy))
                 ev.append(("nivel", self.niv))
         return ev
 
@@ -1032,11 +1114,20 @@ def escena_img(k):
     return img
 
 
+SON = {"manzana": "come", "baya": "nota", "racha": "poder", "racha_fria": "pierde",
+       "aji": "laser", "dorada": "moneda", "dorada_ida": "pierde", "poder": "poder",
+       "portal": "vuelo", "raton": "salto", "raton_comido": "grande",
+       "raton_ido": "pierde", "arana": "alerta", "arana_comida": "rompe",
+       "frenesi": "alerta", "nivel": "fase", "muda": "dano", "piel_nueva": "vida",
+       "muerte": "boom", "picada": "boom", "hambre": "pierde"}
+PESO = {"muda": 12, "raton_comido": 4, "arana_comida": 5, "dorada": 3, "muerte": 0}
+
+
 class World:
     """la culebra jugándose: input, dibujo y chispas. el Cabinet la envuelve."""
 
     def __init__(self):
-        self.g = Culebra()
+        self.g = Culebra(mudas=MUDAS)
         self.fx = fx.Fx(gravity=0.0, max_parts=320)
         self.fx.destello(WHITE)
         self.f = 0                   # reloj propio de la piel
@@ -1065,6 +1156,12 @@ class World:
 
     def _px(self, cx, cy):
         return FX + cx * CELL + CELL / 2, FY + cy * CELL + CELL / 2
+
+    @property
+    def intensidad(self):
+        g = self.g
+        return 3 if g.frenesi or g.turbo else 2 if g.hambre < 8 * 60 else \
+            1 if g.mult() > 1 or g.niv > 3 else 0
 
     def update(self):
         g = self.g
@@ -1103,6 +1200,7 @@ class World:
             self.cuenta = s
             if s <= 5 and not g.dead:
                 self.fx.shake(2 if s > 2 else 3)
+                sonido.son("cuenta", 0.8)
         if g.frenesi and self.f % 3 == 0:       # chispas de frenesí desde arriba
             x = FX + (self.f * 53) % FW
             self.fx.burst(x, FY + 2, (WHITE, MAGENTA, BERRY2), n=1, speed=0.9,
@@ -1121,7 +1219,28 @@ class World:
 
     def _efecto(self, e):
         kind = e[0]
-        if kind == "manzana":
+        sonido.eventos(SON, e, sonido.escala(self.g.racha - 1)
+                       if kind in ("manzana", "baya") else 1.0)
+        if kind in PESO:
+            self.fx.parar(PESO[kind])
+        if kind in ("muerte", "picada", "hambre"):
+            for c in self.g.body[::2]:
+                self.fx.burst(*self._px(*c), CHISPA_MANZANA, n=6, speed=2.0, life=30)
+            self.fx.shake(7)
+            self.fx.destello(RED, 6)
+        elif kind == "muda":
+            for c in self.g.piel:           # la piel que quedó se deshace
+                self.fx.burst(*self._px(*c), (WHITE, S_H, S_L, S_M), n=7, speed=1.5,
+                              life=34)
+            self._cartel("¡MUDA!", GHOST1, "TE QUEDA %d" % e[3] if e[3]
+                         else "¡LA PRÓXIMA ES LA ÚLTIMA!", WHITE, 60)
+            self.fx.shake(6)
+            self.fx.destello(GHOST1, 6)
+            self.bultos = []
+        elif kind == "piel_nueva":
+            x, y = self._px(e[1], e[2])
+            self.fx.popup(x, y - 12, "+1 MUDA", GHOST1, life=60)
+        elif kind == "manzana":
             x, y = self._px(e[1], e[2])
             self.fx.burst(x, y, CHISPA_MANZANA, n=14, speed=1.7, life=20)
             self.eatflash = 4
@@ -1679,6 +1798,12 @@ class World:
             fx.bar(mx, 17, 54, 3, g.turbo / AJI_TURBO, ORANGE, GRID)
         elif g.frenesi and (self.f // 10) % 2:
             big_text(mx, 12, "¡x2!", MAGENTA, 2, SHADOW)
+        # las mudas que quedan: una escama por cada una
+        for i in range(g.mudas0):
+            c = GHOST1 if i < g.mudas else GRID
+            pyxel.elli(W - 62 + i * 9, 13, 7, 9, c)
+            if i < g.mudas:
+                pyxel.line(W - 60 + i * 9, 15, W - 60 + i * 9, 18, WHITE)
         # el hambre, con su manzana: es el reloj de la partida y manda
         frac = g.hambre / HAMBRE
         urge = g.hambre < 5 * 60
@@ -1710,7 +1835,7 @@ class Game:
                    "el hambre baja: cada fruta te da aire",
                    "encadena comidas: la racha sube a x3",
                    "caza al ratón · esquiva las arañas",
-                   "el fantasma te deja comer arañas",
+                   "chocar cuesta media cola: tienes 2 mudas",
                    "sin reserva: frenesí final, todo vale x2"],
             width=W, height=H, palette=PAL, scale=2,
             ui=UIColors(bg=BG, text=TXT, dim=LABEL, accent=GREEN,
