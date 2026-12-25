@@ -23,7 +23,9 @@
   const LIBRE = [5, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
   const g11 = (...a) => [...a.map(v => lim(Math.round(v), 0, 255)), ...LIBRE.slice(a.length).fill(0)];
   const duro = (desde, f) => g11(1, desde, f);             // resiste parejo
-  const clic = (desde, hasta, f) => g11(2, desde, hasta, f);   // cede de golpe, como un arma
+  // cede de golpe, como un arma, justo donde el juego lo cuenta (ENTRA)
+  const ENTRA = 0.35;
+  const clic = f => g11(2, 40, ENTRA * 255, f);
   const tiembla = (hz, f, desde = 20) => g11(6, hz, f, desde);
 
   // --- cada juego: botones, stick, luz y gatillos --------------------------
@@ -34,7 +36,7 @@
     autos: { luz: [255, 160, 30], stick: "x", sigue: "r2 l2 cruz cuadrado", bot: { r2: "up", cruz: "up", l2: "down", cuadrado: "down", circulo: "down" },
       r2: () => mot.derrape ? tiembla(18, 90) : duro(20, 95 - 65 * mot.rev), l2: () => mot.derrape ? tiembla(24, 150) : duro(12, 60 + 110 * mot.rev) },
     bloques: { luz: [130, 80, 255], stick: "baja", bot: { arriba: "space", cruz: "up", circulo: "up", r2: "space", l1: "c", r1: "c", triangulo: "c", cuadrado: "z", l2: "z" },
-      r2: () => clic(50, 130, 200), l2: () => clic(50, 110, 110) },
+      r2: () => clic(200), l2: () => clic(110) },
     cruzar: { luz: [90, 230, 90], stick: "4", bot: { cruz: "up" } },
     culebra: { luz: [60, 220, 70], stick: "4", bot: { triangulo: "up", cruz: "down", cuadrado: "left", circulo: "right" } },
     esquiva: { luz: [255, 60, 120], stick: "nada", deriva: [4.4, 0], sigue: "r2 cruz", bot: { r2: "space", cruz: "space", r1: "space" },
@@ -42,16 +44,17 @@
     gancho: { luz: [60, 130, 255], stick: "nada", sigue: "r2 l2 cruz", bot: { r2: "space", l2: "space", cruz: "space", r1: "space", l1: "space" },
       r2: () => cuerda(), l2: () => cuerda() },
     neon: { luz: [255, 40, 200], stick: "nada", deriva: [3.4, 3.4], sigue: "l2 l1", bot: { r2: "x", r1: "x", cruz: "x", cuadrado: "x", l2: "z", l1: "z" },
-      r2: () => clic(60, 150, 220), l2: () => duro(20, 70) },
+      r2: () => clic(220), l2: () => duro(20, 70) },
     pong: { luz: [255, 220, 60], stick: "nada", deriva: [7.4, 0], bot: { r2: "space", cruz: "space", r1: "space" },
-      r2: () => clic(45, 125, 220) },
+      r2: () => clic(220) },
     powder: { luz: [255, 110, 30], stick: "nada", cursor: true, cruceta: false, bot: { options: "space", circulo: "esc", triangulo: "h", cuadrado: "x", l1: "z", r1: "tab" },
       r2: m => m.r2 > 0.3 ? tiembla(42, 45) : duro(20, 45), l2: m => m.l2 > 0.3 ? tiembla(26, 70) : duro(10, 90) },
     rebote: { luz: [40, 230, 170], stick: "nada", bot: { r2: "space", cruz: "space" },
-      r2: () => clic(60, 165, 235) },
+      r2: () => clic(235) },
   };
   // fuera de la partida todos los juegos se manejan igual
   const NAV = { stick: "4", bot: { cruz: "enter", circulo: "esc", options: "enter" } };
+  const INICIALES = { stick: "4", bot: { ...NAV.bot, circulo: "left" } };     // ○ corrige la letra, no bota el récord
   const LUZ_MENU = [30, 200, 190];
 
   // --- lo que se siente: [fino, grueso, ms], uno o varios seguidos ---------
@@ -83,8 +86,8 @@
   const K = { fuerte: 1, suave: 0.5, nada: 0 };
   const idJuego = () => new URLSearchParams(location.search).get("game");
   const jugando = () => escena === "play";
-  const ficha = () => jugando() ? JUEGOS[idJuego()] || { stick: "4", bot: { cruz: "space" } } : NAV;
-  const cuerda = () => performance.now() < soga.hasta ? duro(8, 55 + 185 * soga.f) : clic(20, 90, 90);
+  const ficha = () => jugando() ? JUEGOS[idJuego()] || { stick: "4", bot: { cruz: "space" } } : escena === "initials" ? INICIALES : NAV;
+  const cuerda = () => performance.now() < soga.hasta ? duro(8, 55 + 185 * soga.f) : clic(90);
 
   // --- WebHID ---------------------------------------------------------------
   const TAB = new Uint32Array(256).map((_, i) => { let c = i; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; return c; });
@@ -162,7 +165,7 @@
     if (!c) return null;
     const x = curva(c.ejes[0]), y = curva(c.ejes[1]);
     // el gatillo entra a un tercio y suelta más atrás: así no tartamudea
-    const b = { ...c.b, l2: c.l2 > (est && est.b.l2 ? 0.2 : 0.35), r2: c.r2 > (est && est.b.r2 ? 0.2 : 0.35) };
+    const b = { ...c.b, l2: c.l2 > (est && est.b.l2 ? 0.2 : ENTRA), r2: c.r2 > (est && est.b.r2 ? 0.2 : ENTRA) };
     return { x, y, l2: c.l2, r2: c.r2, b };
   }
 
@@ -309,8 +312,15 @@
     const foco = document.hasFocus() && !document.hidden;
     if (foco !== conFoco) { conFoco = foco; if (!foco) callar(); else clave = ""; }
     if (!foco) return;
+    const habia = est;
     est = leer();
-    if (!est) { if (Object.keys(ap).length) { releaseAll(); } return; }
+    if (!est) {                                             // se desconectó o se quedó sin batería
+      if (habia && activo) {
+        activo = false; releaseAll(); callar(); pintar();
+        if (jugando()) { sendKey("esc", true); setTimeout(() => sendKey("esc", false), 60); avisar("se desconectó el mando · partida en pausa"); }
+      }
+      return;
+    }
     const toca = Math.abs(est.x) > 0.3 || Math.abs(est.y) > 0.3 || Object.values(est.b).some(Boolean);
     if (toca && !activo) {
       activo = true;
@@ -324,7 +334,6 @@
   }, { capture: true, passive: true });
   window.addEventListener("pagehide", callar);
   document.addEventListener("visibilitychange", () => { if (document.hidden) callar(); });
-  window.addEventListener("gamepaddisconnected", () => { pad = null; pintar(); if (activo && jugando() && !hid) { activo = false; releaseAll(); sendKey("esc", true); setTimeout(() => sendKey("esc", false), 60); } });
 
   window.mhwMando = {
     toque, callar, soltar,
