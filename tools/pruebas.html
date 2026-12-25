@@ -1,0 +1,39 @@
+<!doctype html>
+<!-- las pruebas con el pyxel de verdad, el del navegador:
+     python tools/build.py && python tools/servir.py
+     http://localhost:8940/tools/pruebas.html?m=games.pong.test_pong -->
+<meta charset="utf-8"><title>pruebas</title>
+<script src="https://cdn.jsdelivr.net/gh/kitao/pyxel@v2.9.9/wasm/pyxel.js"></script>
+<div id="pyxel-screen" style="width:320px;height:240px"></div>
+<pre id="salida" style="color:#ddd;background:#111;white-space:pre-wrap">corriendo…</pre>
+<script>
+(async () => {
+  const mods = new URLSearchParams(location.search).get("m").split(",");
+  window.mhwZip = new Uint8Array(await (await fetch("../pruebas.zip")).arrayBuffer());
+  setInterval(() => { const c = window.pyxelContext; if (c && c.resolveInput) c.resolveInput(); }, 50);
+  await launchPyxel({ command: "run", script: `
+import contextlib, io, json, os, runpy, sys, time, traceback, zipfile
+import js
+os.makedirs("/tmp/pru", exist_ok=True)
+zipfile.ZipFile(io.BytesIO(js.window.mhwZip.to_bytes())).extractall("/tmp/pru")
+os.chdir("/tmp/pru"); sys.path.insert(0, "/tmp/pru")
+from pixelkit import web
+web.ACTIVE = False          # las pruebas miran la lógica, no la página
+res = {}
+for m in ${JSON.stringify(mods)}:
+    out, t = io.StringIO(), time.time()
+    with contextlib.redirect_stdout(out):
+        try:
+            runpy.run_module(m, run_name="__main__", alter_sys=True)
+        except BaseException:
+            print(traceback.format_exc())
+    txt = out.getvalue()
+    res[m] = {"ok": "=== TODO OK ===" in txt, "s": round(time.time() - t, 1), "txt": txt[-3000:]}
+js.window.mhwRes = json.dumps(res)
+` });
+  const r = JSON.parse(window.mhwRes);
+  document.getElementById("salida").textContent =
+    Object.entries(r).map(([m, x]) => (x.ok ? "OK    " : "FALLA ") + m + " " + x.s + "s\n" + x.txt).join("\n");
+  document.title = Object.values(r).every(x => x.ok) ? "OK" : "FALLA";
+})();
+</script>
