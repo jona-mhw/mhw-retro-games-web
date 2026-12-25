@@ -466,6 +466,24 @@
     const game = new URLSearchParams(location.search).get("game");
     if (game) document.getElementById("boot-msg").textContent = "insertando cartucho: " + game + "…";
 
+    // dónde va el dedo (o el mouse) que se apoyó sobre el juego, aunque se haya
+    // salido: pyxel recorta la posición al borde y una honda perdía el ángulo
+    let dedo = null;
+    window.addEventListener("pointerdown", e => {
+      if (e.target.closest && e.target.closest("#pyxel-screen")) dedo = { id: e.pointerId, x: e.clientX, y: e.clientY };
+    }, { capture: true, passive: true });
+    window.addEventListener("pointermove", e => {
+      if (dedo && dedo.id === e.pointerId) { dedo.x = e.clientX; dedo.y = e.clientY; }
+    }, { capture: true, passive: true });
+    window.mhwDedo = (eje, w, h) => {
+      const c = document.querySelector("#pyxel-screen canvas");
+      if (!c || !dedo) return null;
+      const r = c.getBoundingClientRect();
+      // el canvas puede ser más grande que el juego, que va centrado adentro
+      const k = Math.min(r.width / w, r.height / h);
+      return eje === "x" ? (dedo.x - r.left - r.width / 2) / k + w / 2 : (dedo.y - r.top - r.height / 2) / k + h / 2;
+    };
+
     launchPyxel({ command: "play", name: "arcade.pyxapp" });
   </script>
 </body>

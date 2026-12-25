@@ -148,7 +148,8 @@
   // --- el motor de un auto (y la sirena): un sonido continuo con perilla ----
   let motor = null;
   window.mhwMotor = (rev, derrape, sirena) => {        // rev 0..1; < 0 lo apaga
-    if (!ctx || ctx.state !== "running") return;
+    // apagar vale siempre: al volver de otra app el audio aún está despertando
+    if (!ctx || (rev >= 0 && ctx.state !== "running")) return;
     if (rev < 0) {
       if (motor) { motor.g.gain.setTargetAtTime(0, ctx.currentTime, 0.05); motor.gd.gain.setTargetAtTime(0, ctx.currentTime, 0.05); motor.gs.gain.setTargetAtTime(0, ctx.currentTime, 0.05); }
       return;

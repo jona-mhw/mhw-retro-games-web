@@ -156,6 +156,20 @@ def page_hidden():
         return False
 
 
+def puntero():
+    """dónde está el dedo o el mouse, en píxeles del juego y sin recortar: si se
+    salió de la pantalla mientras arrastraba, sigue contando."""
+    if ACTIVE:
+        try:
+            w, h = pyxel.width, pyxel.height
+            x, y = js.window.mhwDedo("x", w, h), js.window.mhwDedo("y", w, h)
+            if isinstance(x, (int, float)) and isinstance(y, (int, float)):
+                return x, y
+        except Exception:
+            pass
+    return pyxel.mouse_x, pyxel.mouse_y
+
+
 def drag():
     """(dx, dy) en píxeles de juego que se arrastró el trackpad (pad = "drag"
     en [game.touch]) desde la última llamada. llamar una vez por frame. fuera

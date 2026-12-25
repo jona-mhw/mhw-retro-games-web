@@ -6,7 +6,7 @@ badge    = "nuevo"
 width    = 240
 height   = 360
 blurb    = "una sola bala: cada rebote la carga y dobla lo que paga. el número es cuántos rebotes pide cada diana"
-controls = "arrastra hacia atrás y suelta · o izq/der apuntan y espacio lanza · esc salir"
+controls = "arrastra hacia atrás y suelta · o izq/der apuntan y espacio lanza"
 
 [game.touch]
 pad     = "lr"                  # afinar la puntería

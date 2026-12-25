@@ -3,8 +3,8 @@ import math
 import random
 
 from games.gancho import bot
-from games.gancho.game import (ALCANCE, Ancla, BORDE, CUERDA, FRAGIL, H, MULT_MAX, ORO,
-                               QUIEBRE, R, TIME, Trepada, VIVA, W)
+from games.gancho.game import (ALCANCE, Ancla, BORDE, CUERDA, FRAGIL, H, MULT_MAX, ORO, PISO,
+                               QUIEBRE, R, TIME, Trepada, VIVA, VMAX, W)
 
 FALLAS = []
 
@@ -46,7 +46,17 @@ def test_sin_apretar_se_acaba():
     while not t.over:
         t.step(False)
         n += 1
-    chk(t.causa == "marea" and n < 12 * 60, "sin tocar nada te lleva la marea (%d)" % n)
+    chk(t.causa == "marea" and n < 14 * 60, "sin tocar nada te lleva la marea (%d)" % n)
+
+
+def test_el_piso_aguanta_hasta_que_lo_tapa_la_marea():
+    t = nueva()
+    while not t.over:
+        t.step(False)
+        if t.marea > PISO + R + VMAX:
+            chk(t.y <= PISO + 0.01, "atravesó el piso con la marea en %.0f" % t.marea)
+            if FALLAS:
+                return
 
 
 def test_quedarse_colgado_no_salva():

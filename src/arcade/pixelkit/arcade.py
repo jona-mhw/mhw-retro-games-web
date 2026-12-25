@@ -81,6 +81,10 @@ class Initials:
         return "".join(self.chars)
 
 
+# en plena partida también cuentan las teclas propias de algún juego
+_CORTA = _WAKE + (pyxel.KEY_C, pyxel.KEY_Z, pyxel.KEY_LSHIFT)
+
+
 def _woke():
     return any(pyxel.btnp(k) for k in _WAKE)
 
@@ -211,7 +215,7 @@ class Cabinet:
         # el congelado de impacto (fx.parar): se detiene el mundo, no las
         # chispas. si aprietas algo se corta, para no comerse un toque.
         fx = getattr(self.world, "fx", None)
-        if getattr(fx, "parada", 0) and not _woke():
+        if getattr(fx, "parada", 0) and not any(pyxel.btnp(k) for k in _CORTA):
             fx.parada -= 1
             fx.update()
             return
@@ -234,6 +238,10 @@ class Cabinet:
             web.touch("nav" if self.record else "over")
 
     def _upd_over(self):
+        # las chispas y el destello del final terminan de caer detrás del cartel
+        fx = getattr(self.world, "fx", None)
+        if hasattr(fx, "update"):
+            fx.update()
         if self.anim < OVER_WAIT:                # el dedo venía apretando: un respiro
             return
         if pyxel.btnp(pyxel.KEY_RETURN) or pyxel.btnp(pyxel.KEY_SPACE) \

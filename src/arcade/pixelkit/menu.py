@@ -32,7 +32,7 @@ from pixelkit.registry import discover_games
 # escritorio (o el celular acostado) sigue siendo el 320x240 de siempre.
 PORTRAIT = web.is_touch() and web.portrait()
 W, H = (240, 400) if PORTRAIT else (320, 240)
-HEAD_H = 84 if PORTRAIT else 44
+HEAD_H = 84 if PORTRAIT else 39
 
 # paleta del menú (16 colores). el acento pasó del verde de marca a un cian
 # eléctrico y el header a magenta: es lo que hace que el cabinet se lea como
@@ -411,7 +411,7 @@ class MenuApp:
         """la caja de una fila: (x, y, ancho, alto, seleccionada)."""
         n = len(self.model.games)
         y, rh = self._row_y(min(i, n)), self._rh()
-        bh = rh - 3
+        bh = rh - (3 if rh >= 14 else 1)   # filas finas: que quepa el texto
         sel = self.model.cursor == i and self.model.view == "list"
         if i >= n:
             w = (W - 2 * MARGIN - 8) // 3

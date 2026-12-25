@@ -6,7 +6,7 @@ badge    = "nuevo"
 width    = 240
 height   = 360
 blurb    = "cuélgate de las anclas de luz, gira y suelta para salir volando: la marea viene subiendo"
-controls = "mantén espacio (o el click) para colgarte · suelta para volar · esc salir"
+controls = "mantén espacio (o el click) para colgarte · suelta para volar"
 
 # un solo botón: mantener y soltar. también vale el dedo sobre la pantalla.
 [game.touch]

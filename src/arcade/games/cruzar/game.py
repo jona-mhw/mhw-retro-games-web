@@ -416,6 +416,8 @@ class Cruce:
             self.hielo -= 1
             if not self.hielo:
                 ev.append(("deshielo",))
+        if dx or dy:
+            self.rozando = self.rozando and not dy    # carril nuevo, roce nuevo
         self.mover(dx, dy, ev)
         ritmo = self.ritmo_actual()
         for c in self.carriles:

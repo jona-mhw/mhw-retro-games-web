@@ -49,7 +49,7 @@ DEFAULTS = {
     # números son un piso pensado para un humano, no una medición.
     # neón: 20 partidas por bot; el experto saca ~280k, el torpe 98-270k.
     "neon":    [("NEO", 180000), ("SOL", 90000), ("VHS", 35000)],
-    # gancho: el que suelta al azar hace 1.000-2.500; el que apunta, 13.000-18.000.
+    # gancho: el que suelta al azar hace 400-6.500 (una vez, 9.500); el que apunta, 13.000-18.000.
     "gancho":  [("ARA", 9000), ("UVA", 4000), ("TIO", 1200)],
     # rebote: mirando 3 tiros con mal pulso, 3.000; comparando 40, 15.000.
     "rebote":  [("BIL", 9000), ("PIN", 4000), ("TOC", 1500)],

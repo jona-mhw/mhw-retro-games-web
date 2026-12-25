@@ -7,7 +7,7 @@ year     = 2026
 width    = 240
 height   = 360
 blurb    = "oleadas de piedra, minas que estallan en cadena, cometas y una tormenta final"
-controls = "izq/der giran · arriba empuja · abajo frena · espacio dispara (mantén) · x nova · c auto-fuego"
+controls = "izq/der giran · arriba empuja · abajo frena · espacio tira · x nova"
 
 # controles táctiles (celular): los dibuja index.html bajo la pantalla.
 # en el celular el auto-fuego arranca prendido: ◀ ▶ con un pulgar, empuje y

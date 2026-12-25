@@ -19,7 +19,7 @@ import random
 
 import pyxel
 
-from pixelkit import fx, sonido
+from pixelkit import fx, sonido, web
 from pixelkit.arcade import Cabinet, UIColors
 from pixelkit.pxtext import big_ctext, big_text, big_width, ctext, text
 
@@ -408,7 +408,7 @@ class World:
     # --- input -----------------------------------------------------------------
     def _apuntar(self, ev):
         m = self.m
-        mx, my = pyxel.mouse_x, pyxel.mouse_y
+        mx, my = web.puntero()
         if pyxel.btnp(pyxel.MOUSE_BUTTON_LEFT):
             self.mano = [mx, my]
         if self.mano is not None:

@@ -44,6 +44,7 @@ QUIEBRE = 75                     # lo que aguanta un ancla frágil
 
 NORMAL, MOVIL, FRAGIL, ORO = range(4)
 
+PISO = 60.0                      # el techo del que partes
 MAREA_ESPERA = 5 * 60            # el que recién aprende tiene un respiro
 MAREA_V0, MAREA_V1 = 0.32, 1.35  # px por frame, al empezar y al final
 MAREA_LEJOS, MAREA_CERCA = 340, 165   # lo más atrás que queda, al empezar y al final
@@ -273,9 +274,9 @@ class Trepada:
         self.vy = min(VMAX, self.vy + G)
         self.x += self.vx
         self.y += self.vy
-        if TIME - self.time < MAREA_ESPERA and self.y > 60:   # al principio, el
-            self.y, self.vy = 60.0, -5.2                      # techo te devuelve
-            ev.append(("techo", self.x, self.y))
+        if self.y > PISO and self.marea > PISO + R:   # el techo de donde saliste
+            self.y, self.vy = PISO, -5.2              # te devuelve, hasta que la
+            ev.append(("techo", self.x, self.y))      # marea lo tapa
         if self.x < BORDE + R or self.x > W - BORDE - R:
             self.x = max(BORDE + R, min(W - BORDE - R, self.x))
             self.vx = -self.vx * 0.85
@@ -444,7 +445,7 @@ class World:
             pyxel.rect(x + (BORDE - 1 if x == 0 else 0), 0, 1, H, PARED2)
             for y in range(-(cam % 40), H, 40):
                 pyxel.rect(x + 2, y, 2, 2, PARED2)
-        ty = 60 + R - cam                             # el techo de donde saliste
+        ty = int(PISO) + R - cam                             # el techo de donde saliste
         if ty < H:
             pyxel.rect(0, ty, W, H, PARED)
             pyxel.rect(0, ty, W, 2, CIAN2)
