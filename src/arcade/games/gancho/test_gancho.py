@@ -46,7 +46,7 @@ def test_sin_apretar_se_acaba():
     while not t.over:
         t.step(False)
         n += 1
-    chk(t.causa == "marea" and n < 8 * 60, "sin tocar nada te lleva la marea (%d)" % n)
+    chk(t.causa == "marea" and n < 12 * 60, "sin tocar nada te lleva la marea (%d)" % n)
 
 
 def test_quedarse_colgado_no_salva():

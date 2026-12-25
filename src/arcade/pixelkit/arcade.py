@@ -221,11 +221,16 @@ class Cabinet:
             self.last_score = int(getattr(self.world, "score", 0))
             self.record = self.scoring and scores.qualifies(self.id, self.last_score)
             self.mejor = scores.top(self.id, 1) if self.scoring else []
+            # entrar a la tabla no es lo mismo que ser el primero: que el cartel
+            # no grite récord con diez puntos
+            primero = not self.mejor or self.last_score > self.mejor[0]["score"]
+            self.logro = "¡RÉCORD!" if primero else "¡AL TOP 5!"
             self.scene = OVER
             self.anim = 0
             sonido.motor(-1)
             sonido.musica(self.id, 0, baja=True)
-            sonido.son("record" if self.record else "fin")
+            sonido.son("record" if self.record and primero else
+                       "vida" if self.record else "fin")
             web.touch("nav" if self.record else "over")
 
     def _upd_over(self):
@@ -371,7 +376,7 @@ class Cabinet:
         self._panel(bx, by, bw, bh, u.warn if self.record else u.accent)
         if self.record:
             col = u.accent if self._blink(16) else u.warn
-            big_ctext(cx, by + 9, "¡RÉCORD!", col, 2, u.shadow)
+            big_ctext(cx, by + 9, self.logro, col, 2, u.shadow)
         else:
             ctext(cx, by + 11, "fin de la partida", u.text)
         ctext(cx, by + 30, "puntaje", u.dim)
@@ -394,7 +399,7 @@ class Cabinet:
         pyxel.cls(u.bg)
         self._backdrop(u.panel)
         self._frame(u.warn)
-        big_ctext(cx, int(h * 0.16), "¡RÉCORD!", u.warn, 3, u.shadow)
+        big_ctext(cx, int(h * 0.16), self.logro, u.warn, 3, u.shadow)
         ctext(cx, int(h * 0.16) + 26, "puntaje", u.dim)
         big_ctext(cx, int(h * 0.16) + 36, str(self.last_score), u.text, 2, u.shadow)
         # las tres letras, a 4x, con el cursor titilando

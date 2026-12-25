@@ -5,7 +5,7 @@ jugable en el navegador.
 
 **▶ jugar: https://jona-mhw.github.io/mhw-retro-games-web/**
 
-9 juegos en Python + [pyxel](https://github.com/kitao/pyxel), sin
+11 juegos en Python + [pyxel](https://github.com/kitao/pyxel), sin
 reescribirlos: corren en el navegador con Pyxel Web (Python en WebAssembly vía
 Pyodide). la primera carga baja el runtime (~10 MB) y después queda en caché.
 
@@ -14,10 +14,14 @@ Pyodide). la primera carga baja el runtime (~10 MB) y después queda en caché.
 todos van en formato parado (~240x360) para llenar el celular vertical, y el
 canvas se dibuja a la resolución real de la pantalla, con píxeles parejos.
 
-- **neón** *(nuevo)* — shoot'em up vertical synthwave. se mueve con el trackpad y dispara solo; roces que
+- **gancho** *(nuevo)* — un solo botón: mantén para colgarte de un ancla y
+  girar, suelta para salir volando. la marea viene subiendo.
+- **rebote** *(nuevo)* — una sola bala que se carga en cada pared. el número de
+  la diana es cuántos rebotes pide, y cada uno dobla lo que paga.
+- **neón** — shoot'em up vertical synthwave. se mueve con el trackpad y dispara solo; roces que
   pagan, cadena hasta x8, el mini-jefe CENTINELA y el jefe final OCASO-85.
 - **asteroides** — oleadas anunciadas, minas en cadena, cometas, auto-fuego,
-  poderes y una tormenta final.
+  poderes, cristales que cargan una NOVA y una tormenta final.
 - **autos** — atraco top-down: misiones, búsqueda de 5 estrellas con bloqueos y
   helicóptero, derrapes, rampas y el banco.
 - **bloques** — tetris blitz que se juega con el dedo sobre el tablero: pieza
@@ -25,15 +29,23 @@ canvas se dibuja a la resolución real de la pantalla, con píxeles parejos.
 - **cruzar** — cada cruce es un tramo nuevo: barrio, avenida, vía del tren, río
   y autopista.
 - **culebra** — snake con hambre: ratón que huye, arañas, frenesí final y
-  escenarios por nivel.
-- **esquiva** — munición que se recarga sola, rayos, buscadores, muros y el
+  escenarios por nivel. chocar cuesta media cola: tienes dos mudas.
+- **esquiva** — formaciones con salida (muralla, pasillo, pinza…), munición que se recarga sola, rayos, buscadores, muros y el
   jefe NÚCLEO.
-- **pong** — SMASH, jefes de muro y tres personalidades de la máquina.
+- **pong** — SMASH, jefes de muro que sueltan otra pelota al caer y tres personalidades de la máquina.
 - **powder** — la mesa de arena, recreativa, con materiales por pestañas.
 
 todas las partidas (menos powder) duran menos de dos minutos, arrancan con
 una cuenta **3-2-1-¡YA!** y se pueden **pausar** (⏸ en la barra, esc o p; se
-pausa sola si cambias de app).
+pausa sola si cambias de app). al terminar, un toque es la revancha.
+
+## sonido
+
+todo se sintetiza en el navegador (`sonido.js`, WebAudio), sin archivos de
+audio: cada juego tiene su canción, que se pone intensa con la partida, y sus
+efectos. en el celular los golpes además vibran. el botón ♫ (o la tecla **m**)
+pasa de todo a sólo efectos y a nada, y se acuerda. los juegos piden sonidos por
+nombre con `pixelkit/sonido.py`.
 
 ## pensado para el celular
 
@@ -63,14 +75,19 @@ atajos directos a un juego: `?game=powder`, `?game=pong`, `?game=autos`, etc.
 
 ```
 index.html          carga pyxel.js, arranca arcade.pyxapp y dibuja los controles táctiles
-arcade.pyxapp       el cabinet empaquetado (lo genera build.sh)
+arcade.pyxapp       el cabinet empaquetado (lo genera tools/build.py)
+sonido.js           los efectos y las canciones
 src/arcade/
   main.py           el arranque web: sin parámetros abre el menú, ?game=<id> bootea ese juego
   pixelkit/web.py   lo que cambia en el navegador: navegar en vez de lanzar procesos,
                     localStorage en vez de json en disco, gamepad virtual como teclado
-  pixelkit/, games/ copia del arcade de escritorio (sin tests). cada game.toml
+  pixelkit/, games/ los juegos, cada uno con sus pruebas (no van al paquete). cada game.toml
                     declara sus controles táctiles en [game.touch]
-build.sh            reempaqueta src/arcade -> arcade.pyxapp
+tools/build.py      reempaqueta src/arcade -> arcade.pyxapp (no necesita pyxel)
+tools/servir.py     la versión local; con doble clic: jugar-local.cmd
+tools/pruebas.py    todas las pruebas de lógica, sin ventana
+tools/pruebas.html  las mismas, en el navegador y con el pyxel de verdad
+tools/banco.html    corre un juego cuadro a cuadro, para sacarle fotos
 ```
 
 en el escritorio cada juego es un proceso aparte; en la web **elegir un juego es
@@ -81,9 +98,9 @@ cuando corren en pyodide.
 ### actualizar los juegos
 
 ```
-pip install pyxel
-# copiar los cambios de rs-pixel-arcade a src/arcade (pixelkit/ y games/)
-./build.sh
+# esta versión va más adelante que rs-pixel-arcade: se edita acá, en src/arcade
+python tools/pruebas.py
+python tools/build.py
 git commit -am "..." && git push
 ```
 

@@ -44,8 +44,9 @@ QUIEBRE = 75                     # lo que aguanta un ancla frágil
 
 NORMAL, MOVIL, FRAGIL, ORO = range(4)
 
+MAREA_ESPERA = 5 * 60            # el que recién aprende tiene un respiro
 MAREA_V0, MAREA_V1 = 0.32, 1.35  # px por frame, al empezar y al final
-MAREA_LEJOS, MAREA_CERCA = 250, 165   # lo más atrás que queda, al empezar y al final
+MAREA_LEJOS, MAREA_CERCA = 340, 165   # lo más atrás que queda, al empezar y al final
 LUZ_VALE = 5
 PASO_VALE = 10                   # cada ancla nueva
 CADENA_TTL = 150
@@ -88,7 +89,7 @@ class Trepada:
         self.cadena = 0
         self.cadena_t = 0
         self.mejor = 0
-        self.marea = 70.0
+        self.marea = 120.0
         self.viva = False
         self.luces_n = 0
         self.causa = None
@@ -199,7 +200,8 @@ class Trepada:
             self.alto = -self.y
         # la marea: acelera con el reloj y no se deja sacar mucha ventaja
         k = jug / TIME
-        self.marea -= MAREA_V0 + (MAREA_V1 - MAREA_V0) * k + (0.35 if self.viva else 0)
+        if jug > MAREA_ESPERA:
+            self.marea -= MAREA_V0 + (MAREA_V1 - MAREA_V0) * k + (0.35 if self.viva else 0)
         self.marea = min(self.marea, self.y + MAREA_LEJOS + (MAREA_CERCA - MAREA_LEJOS) * k)
         self._poblar()
         if self.y + R > self.marea:
@@ -271,6 +273,9 @@ class Trepada:
         self.vy = min(VMAX, self.vy + G)
         self.x += self.vx
         self.y += self.vy
+        if TIME - self.time < MAREA_ESPERA and self.y > 60:   # al principio, el
+            self.y, self.vy = 60.0, -5.2                      # techo te devuelve
+            ev.append(("techo", self.x, self.y))
         if self.x < BORDE + R or self.x > W - BORDE - R:
             self.x = max(BORDE + R, min(W - BORDE - R, self.x))
             self.vx = -self.vx * 0.85
@@ -317,7 +322,7 @@ TRAMO = 2600                     # px de subida por paisaje
 TRAMOS = ("LOS TEJADOS", "LAS ANTENAS", "LA AURORA", "LA IONOSFERA", "EL BORDE DEL SOL")
 ANCLA_COL = {NORMAL: (CIAN, CIAN2), MOVIL: (ROSA, ROSA2), FRAGIL: (ROJO, ROJO2),
              ORO: (ORO2, ORO3)}
-SON = {"suelta": "vuelo", "luz": "moneda", "pared": "pared", "quiebra": "rompe",
+SON = {"suelta": "vuelo", "luz": "moneda", "pared": "pared", "techo": "salto", "quiebra": "rompe",
        "pua": "dano", "viva": "alerta", "ahogado": "agua", "aguantaste": "vida",
        "cadena_rota": "pierde", "mult": "poder", "otra_vez": "toc"}
 PESO = {"pua": 8, "mult": 2, "gancho": 1}
@@ -439,6 +444,12 @@ class World:
             pyxel.rect(x + (BORDE - 1 if x == 0 else 0), 0, 1, H, PARED2)
             for y in range(-(cam % 40), H, 40):
                 pyxel.rect(x + 2, y, 2, 2, PARED2)
+        ty = 60 + R - cam                             # el techo de donde saliste
+        if ty < H:
+            pyxel.rect(0, ty, W, H, PARED)
+            pyxel.rect(0, ty, W, 2, CIAN2)
+            for x in range(6, W, 24):
+                pyxel.rect(x, ty + 8, 12, 3, PARED2)
         for q in t.luces:
             y = int(q[1]) - cam
             if -4 < y < H:

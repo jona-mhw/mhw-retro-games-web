@@ -21,7 +21,9 @@
     ctx = new AC({ latencyHint: "interactive" });
     salida = ctx.createDynamicsCompressor();
     salida.threshold.value = -14; salida.ratio.value = 5;
-    salida.connect(ctx.destination);
+    // un poco de aire al final: los golpes encimados pasaban de 1 y crujían
+    const tope = ctx.createGain(); tope.gain.value = 0.7;
+    salida.connect(tope); tope.connect(ctx.destination);
     busFx = ctx.createGain(); busFx.connect(salida);
     busMus = ctx.createGain(); busMus.connect(salida);
     eco = ctx.createDelay(1); eco.delayTime.value = 0.23;
